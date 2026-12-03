@@ -7,7 +7,7 @@ import {
   STAFF_TABLE,
   type MemberVerdict,
 } from "./members-schema"
-import { isPreviewMode, PREVIEW_MEMBER } from "./preview"
+import { isPreviewMode, PREVIEW_MEMBER, previewMemberRow } from "./preview"
 
 /** Where the ID was recognised: the membership roll, or the CDASH staff directory. */
 export type MemberSource = "member" | "staff"
@@ -84,7 +84,7 @@ export async function lookupMember(rawMemberId: string, options: { signin?: bool
 
   if (isPreviewMode()) {
     if (memberId !== PREVIEW_MEMBER.memberId) return { found: false }
-    return { found: true, memberId: PREVIEW_MEMBER.memberId, name: PREVIEW_MEMBER.name, verdict: "active", source: "member", mobile: "0820000000", signinMobile: "0820000000" }
+    return { found: true, memberId: PREVIEW_MEMBER.memberId, name: PREVIEW_MEMBER.name, verdict: "active", source: "member", mobile: previewMemberRow.mobile_number, signinMobile: previewMemberRow.mobile_number }
   }
 
   const supabase = getSupabaseAdmin()

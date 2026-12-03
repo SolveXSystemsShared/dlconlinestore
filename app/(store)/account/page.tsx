@@ -7,6 +7,7 @@ import { StoreFooter, StoreHeader } from "@/components/store-header"
 import { SkeletonPage } from "@/components/skeleton"
 import { LoadingLine } from "@/components/slow-notice"
 import { credits, exchangeStatus } from "@/lib/format"
+import { parseSaMobile } from "@/lib/phone"
 import { imageFor, productUrl, shelfLabel } from "@/lib/storefront"
 import type { CatalogProduct, MemberProfile, OrderSummary } from "@/lib/types"
 
@@ -54,6 +55,20 @@ export default function AccountPage() {
   const [signingOut, setSigningOut] = useState(false)
   const [referralCode, setReferralCode] = useState("")
   const [codeCopied, setCodeCopied] = useState(false)
+  // A new mobile number waits here until the PIN sent to it is confirmed.
+  const [pendingMobile, setPendingMobile] = useState<string | null>(null)
+  const [mobileSentTo, setMobileSentTo] = useState("")
+  const [mobilePin, setMobilePin] = useState("")
+  const [resendAt, setResendAt] = useState(0)
+  const [now, setNow] = useState(() => Date.now())
+  const [formKey, setFormKey] = useState(0)
+  const resendIn = Math.max(0, Math.ceil((resendAt - now) / 1000))
+
+  useEffect(() => {
+    if (!pendingMobile || resendAt <= Date.now()) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [pendingMobile, resendAt])
 
   // Keyed on length so removing the last item on a page steps back rather than
   // leaving an empty list behind.
@@ -163,28 +178,73 @@ export default function AccountPage() {
   /** One place to say what happened, so a success never lingers next to a failure. */
   const report = useCallback((ok: string, bad = "") => { setNotice(ok); setError(bad) }, [])
 
-  async function saveProfile(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
+  /**
+   * Saves the form. Everything but a new mobile number saves at once; a new
+   * number gets a PIN by SMS and is only saved once that PIN is entered below.
+   */
+  async function sendProfile(body: Record<string, string | boolean>, resend = false) {
     setBusy(true)
     try {
-      const response = await fetch("/api/profile", {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          email: String(form.get("email") || ""),
-          mobileNumber: String(form.get("mobileNumber") || ""),
-          residentialAddress: String(form.get("residentialAddress") || ""),
-          marketingOptIn: form.get("marketingOptIn") === "on",
-        }),
-      })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || "Could not save your details")
-      setProfile(data.profile)
+      const response = await fetch("/api/profile", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+      const data = await response.json().catch(() => ({}))
+      if (data.profile) setProfile(data.profile)
+      if (data.retryAfter) setResendAt(Date.now() + data.retryAfter * 1000)
+      if (!response.ok) {
+        const message = data.error || "Could not save your details"
+        throw new Error(data.saved ? `Your other details are saved. ${message}` : message)
+      }
+      if (data.step === "verify-mobile") {
+        setPendingMobile(String(body.mobileNumber))
+        setMobileSentTo(data.sentTo)
+        setMobilePin("")
+        setNow(Date.now())
+        setResendAt(Date.now() + (data.resendAfter || 60) * 1000)
+        report(resend
+          ? "New PIN sent."
+          : `${data.saved ? "Your other details are saved. " : ""}To change your mobile number, enter the PIN we sent to the new number.`)
+        return
+      }
+      setPendingMobile(null)
       report(data.unchanged ? "Nothing had changed." : "Your details are saved.")
     } catch (reason) {
       report("", reason instanceof Error ? reason.message : "Could not save your details")
     } finally { setBusy(false) }
+  }
+
+  function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    sendProfile({
+      email: String(form.get("email") || ""),
+      mobileNumber: String(form.get("mobileNumber") || ""),
+      residentialAddress: String(form.get("residentialAddress") || ""),
+      marketingOptIn: form.get("marketingOptIn") === "on",
+    })
+  }
+
+  async function confirmMobile(value: string) {
+    if (!pendingMobile || !/^\d{6}$/.test(value) || busy) return
+    setBusy(true)
+    try {
+      const response = await fetch("/api/profile/mobile", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mobileNumber: pendingMobile, pin: value }) })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.error || "That PIN did not work")
+      setProfile(data.profile)
+      setPendingMobile(null)
+      setMobilePin("")
+      setFormKey((key) => key + 1)
+      report("Your new mobile number is saved. Your sign-in PIN goes to it from now on.")
+    } catch (reason) {
+      setMobilePin("")
+      report("", reason instanceof Error ? reason.message : "That PIN did not work")
+    } finally { setBusy(false) }
+  }
+
+  function keepCurrentNumber() {
+    setPendingMobile(null)
+    setMobilePin("")
+    setFormKey((key) => key + 1)
+    report("Your mobile number has not changed.")
   }
 
   async function unsave(productId: string) {
@@ -243,7 +303,7 @@ export default function AccountPage() {
 
         {tab === "profile" && <section className="sf-panel" role="tabpanel" id="panel-profile" aria-labelledby="tab-profile">
           <div className="sf-panel-head"><h2>My details</h2>{profile?.editable && <span className="sf-badge sf-badge--good"><i />Saved to your membership</span>}</div>
-          {profile?.editable ? <form onSubmit={saveProfile}>
+          {profile?.editable ? <><form key={formKey} onSubmit={saveProfile}>
             <div className="sf-details">
               <div className="sf-stat"><span>Name</span><strong style={{ fontSize: 16 }}>{profile.name}</strong></div>
               {profile.dateOfBirth && <div className="sf-stat"><span>Date of birth</span><strong style={{ fontSize: 16 }}>{new Date(profile.dateOfBirth).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" })}</strong></div>}
@@ -251,13 +311,26 @@ export default function AccountPage() {
             </div>
             <div className="sf-row2">
               <div className="sf-field"><label htmlFor="email">Email</label><input id="email" name="email" type="email" autoComplete="email" defaultValue={profile.email ?? ""} required maxLength={160} /></div>
-              <div className="sf-field"><label htmlFor="mobileNumber">Mobile number</label><input id="mobileNumber" name="mobileNumber" type="tel" autoComplete="tel" defaultValue={profile.mobileNumber ?? ""} required minLength={7} maxLength={30} /></div>
+              <div className="sf-field"><label htmlFor="mobileNumber">Mobile number</label><input id="mobileNumber" name="mobileNumber" type="tel" autoComplete="tel" defaultValue={profile.mobileNumber ?? ""} required minLength={7} maxLength={30} readOnly={Boolean(pendingMobile)} aria-describedby="mobileHint" /><small id="mobileHint">Your sign-in PIN goes to this number. A new number is saved once you enter the PIN we text to it.</small></div>
             </div>
             <div className="sf-field"><label htmlFor="residentialAddress">Residential address</label><textarea id="residentialAddress" name="residentialAddress" defaultValue={profile.residentialAddress ?? ""} required minLength={6} maxLength={500} /></div>
             <label className="sf-check"><input type="checkbox" name="marketingOptIn" defaultChecked={profile.marketingOptIn === true} /><span>Keep me posted on DLC drops, specials and member news.</span></label>
-            <p className="sf-hint">Your name, ID number and date of birth are on the membership application you signed, so the team updates those. Ask any staff member. Everything else saves to your membership record straight away.</p>
-            <button className="sf-cta" disabled={busy}>{busy ? "Saving…" : "Save details"}</button>
-          </form> : <>
+            <p className="sf-hint">Your name, ID number and date of birth are on the membership application you signed, so the team updates those. Ask any staff member. Your email, address and updates choice save to your membership record straight away.</p>
+            {!pendingMobile && <button className="sf-cta" disabled={busy}>{busy ? "Saving…" : "Save details"}</button>}
+          </form>
+          {pendingMobile && <form className="sf-verify" aria-labelledby="verifyHead" onSubmit={(event) => { event.preventDefault(); confirmMobile(mobilePin) }}>
+            <h3 id="verifyHead">Confirm your new number</h3>
+            <p className="sf-hint">We sent a 6-digit PIN by SMS to <strong>{parseSaMobile(pendingMobile)?.display ?? mobileSentTo}</strong>. It expires in 10 minutes. Until you enter it, your sign-in PIN still goes to your current number.</p>
+            <div className="sf-field"><label htmlFor="mobilePin">PIN from the SMS</label>
+              <input id="mobilePin" autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" maxLength={6} spellCheck={false} placeholder="••••••" value={mobilePin}
+                onChange={(event) => { const next = event.target.value.replace(/\D/g, "").slice(0, 6); setMobilePin(next); if (next.length === 6) confirmMobile(next) }} /></div>
+            <div className="sf-actions">
+              <button className="sf-cta" disabled={busy || mobilePin.length !== 6}>{busy ? "Checking…" : "Confirm new number"}</button>
+              <button type="button" className="sf-ghost" disabled={busy || resendIn > 0} onClick={() => sendProfile({ mobileNumber: pendingMobile }, true)}>{resendIn > 0 ? `Send a new PIN in ${resendIn}s` : "Send a new PIN"}</button>
+              <button type="button" className="sf-ghost" disabled={busy} onClick={keepCurrentNumber}>Keep my current number</button>
+            </div>
+          </form>}
+          </> : <>
             <p className="sf-note">You are signed in with a staff account, so your details are managed with the team rather than here.</p>
             <div className="sf-details"><div className="sf-stat"><span>Member ID</span><strong style={{ fontSize: 16 }}>{profile?.memberId}</strong></div><div className="sf-stat"><span>Role</span><strong style={{ fontSize: 16 }}>{profile?.role ?? "Staff"}</strong></div></div>
           </>}

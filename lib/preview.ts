@@ -15,6 +15,22 @@ export function isPreviewMode() {
 
 export const PREVIEW_MEMBER = { memberId: "DLC-0000-01", name: "Preview Member" }
 
+/**
+ * The preview member's editable details, so the account page can be saved and
+ * the number-change PIN tried without a database. In memory for the dev
+ * server's life, on globalThis so every route shares it.
+ */
+export type PreviewMemberRow = { id: string; email: string | null; mobile_number: string | null; residential_address: string | null; marketing_opt_in: boolean | null; date_of_birth: string | null; created_at: string }
+export const previewMemberRow: PreviewMemberRow = ((globalThis as { __dlcPreviewMemberRow?: PreviewMemberRow }).__dlcPreviewMemberRow ??= {
+  id: "preview-member-row",
+  email: "preview@example.com",
+  mobile_number: "+27820000000",
+  residential_address: "1 Preview Street, Cape Town",
+  marketing_opt_in: false,
+  date_of_birth: "1990-01-01",
+  created_at: "2024-01-01T00:00:00.000Z",
+})
+
 export function previewCatalog(): CatalogProduct[] {
   const items: Array<[string, string, string, string | null, number, number]> = [
     ["blue-dream", "Blue Dream", "Flower", "AAA", 240, 12],
