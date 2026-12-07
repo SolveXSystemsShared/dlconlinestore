@@ -14,7 +14,7 @@
 
 import { getSupabaseAdmin } from "@/lib/supabase-admin"
 
-export type SmsPurpose = "online_signin_pin" | "online_welcome" | "online_number_changed"
+export type SmsPurpose = "online_signin_pin" | "online_welcome" | "online_number_changed" | "online_number_verify"
 
 let cachedToken: { token: string; expiresAt: number } | null = null
 

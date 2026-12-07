@@ -3,10 +3,11 @@ import { z } from "zod"
 import { readJsonBody } from "@/lib/request-body"
 import { getSupabaseAdmin } from "@/lib/supabase-admin"
 import { requireActiveMember } from "@/lib/member-session"
-import { MEMBER_ID_COLUMN } from "@/lib/members-schema"
-import { getMemberProfile, logProfileUpdate } from "@/lib/profile"
-import { parseSaMobile, phoneKey } from "@/lib/phone"
-import { sendSms } from "@/lib/sms"
+import { checkNewMobile, getMemberProfile, loadEditableMember, logProfileUpdate, saveMemberRow } from "@/lib/profile"
+import { isPreviewMode } from "@/lib/preview"
+import { clientKey, lockedFor, recordFailure } from "@/lib/rate-limit"
+import { CODE_TTL_MINUTES, issueMobileChangeCode, RESEND_AFTER_SECONDS } from "@/lib/signin-code"
+import { maskMobile, sendSms } from "@/lib/sms"
 
 export async function GET() {
   const gate = await requireActiveMember()
@@ -32,6 +33,13 @@ const patchInput = z.object({
   marketingOptIn: z.boolean().optional(),
 })
 
+/**
+ * Saves a member's own details. Email, address and the marketing choice save
+ * at once. A new mobile number does not: it is where the sign-in PIN goes, so
+ * whoever holds a signed-in browser could otherwise move the account to their
+ * own phone for good. Instead a PIN goes to the NEW number and the change
+ * waits for /api/profile/mobile to confirm it.
+ */
 export async function PATCH(request: NextRequest) {
   const gate = await requireActiveMember({ fresh: true })
   if (!gate.ok) return gate.response
@@ -47,19 +55,21 @@ export async function PATCH(request: NextRequest) {
     const body = parsed.data
     if (Object.keys(body).length === 0) return NextResponse.json({ error: "Nothing to update" }, { status: 400 })
 
-    const supabase = getSupabaseAdmin()
-    const { data: current, error: currentError } = await supabase
-      .from("members")
-      .select(`id, ${MEMBER_ID_COLUMN}, email, mobile_number, residential_address, marketing_opt_in`)
-      .ilike(MEMBER_ID_COLUMN, access.memberId)
-      .maybeSingle()
-    if (currentError) throw currentError
+    const row = await loadEditableMember(access.memberId)
     // CDASH staff shopping on a users.member_number have no membership row.
     // Creating one here would invent a membership nobody applied for.
-    if (!current) {
+    if (!row) {
       return NextResponse.json({ error: "Your details are held on your staff account. Please ask the team to update them." }, { status: 409 })
     }
-    const row = current as unknown as Record<string, string | boolean | null>
+
+    // Checked before anything saves, so a number that cannot be used turns the
+    // whole form back as it did before.
+    let newMobile: string | null = null
+    if (body.mobileNumber !== undefined) {
+      const check = await checkNewMobile(row, body.mobileNumber)
+      if (!check.ok) return NextResponse.json({ error: check.error }, { status: check.status })
+      newMobile = check.stored
+    }
 
     const update: Record<string, string | boolean> = {}
     const changed: Record<string, { from: unknown; to: unknown }> = {}
@@ -69,33 +79,14 @@ export async function PATCH(request: NextRequest) {
       if (email !== row.email) {
         // Email is UNIQUE in CDASH. Catching it here gives the member a useful
         // sentence instead of a raw constraint violation.
-        const { data: taken, error: takenError } = await supabase.from("members").select("id").eq("email", email).neq("id", row.id as string).limit(1)
-        if (takenError) throw takenError
-        if (taken?.length) return NextResponse.json({ error: "That email is already registered to another member." }, { status: 409 })
+        if (!isPreviewMode()) {
+          const { data: taken, error: takenError } = await getSupabaseAdmin().from("members").select("id").eq("email", email).neq("id", row.id).limit(1)
+          if (takenError) throw takenError
+          if (taken?.length) return NextResponse.json({ error: "That email is already registered to another member." }, { status: 409 })
+        }
         update.email = email
         changed.email = { from: row.email, to: email }
       }
-    }
-
-    // The sign-in PIN is texted to this number, so a new one gets the same check
-    // as registration: a real South African mobile, saved as +27… like CDASH
-    // saves it. The form always sends the number, so one left as it was passes
-    // untouched even if it predates these rules.
-    if (body.mobileNumber !== undefined && body.mobileNumber !== row.mobile_number && !parseSaMobile(body.mobileNumber)) {
-      return NextResponse.json({ error: "Enter a valid South African mobile number, like 082 123 4567." }, { status: 400 })
-    }
-    const mobile = body.mobileNumber === undefined || body.mobileNumber === row.mobile_number ? null : parseSaMobile(body.mobileNumber)!.stored
-    if (mobile && phoneKey(mobile) !== phoneKey(row.mobile_number as string | null)) {
-      // Compared by key, as registration does: older members carry both the
-      // 082… and +27… forms, so an exact match would miss the other spelling.
-      const key = phoneKey(mobile)
-      const { data: sameEnding, error: takenError } = await supabase.from("members").select("id, mobile_number").ilike("mobile_number", `%${key.slice(-3)}%`).neq("id", row.id as string)
-      if (takenError) throw takenError
-      if ((sameEnding || []).some((other) => phoneKey(other.mobile_number as string | null) === key)) {
-        return NextResponse.json({ error: "That phone number is already registered to another member." }, { status: 409 })
-      }
-      update.mobile_number = mobile
-      changed.mobileNumber = { from: row.mobile_number, to: mobile }
     }
 
     if (body.residentialAddress !== undefined && body.residentialAddress !== row.residential_address) {
@@ -110,25 +101,37 @@ export async function PATCH(request: NextRequest) {
       changed.marketingOptIn = { from: row.marketing_opt_in, to: body.marketingOptIn }
     }
 
-    if (Object.keys(changed).length === 0) {
+    if (Object.keys(changed).length > 0) {
+      await saveMemberRow(row.id, update)
+      await logProfileUpdate(row.id, access.memberId, changed)
+    }
+
+    if (!newMobile) {
       const profile = await getMemberProfile(access.memberId)
-      return NextResponse.json({ profile, unchanged: true })
+      return NextResponse.json(Object.keys(changed).length ? { profile } : { profile, unchanged: true })
     }
 
-    // member_id is never touched: a CDASH trigger rejects any attempt to change
-    // it, and changing a mobile number does not re-derive it.
-    const { error } = await supabase.from("members").update(update).eq("id", row.id as string)
-    if (error) throw error
-
-    await logProfileUpdate(row.id as string, access.memberId, changed)
-    // The sign-in PIN now goes to the new number. Tell the old one, so someone
-    // who took over a signed-in browser cannot quietly keep the account.
-    if (changed.mobileNumber && row.mobile_number) {
-      await sendSms(row.mobile_number as string, "Your DLC sign-in number was just changed on the website. If this was not you, contact the DLC team straight away.", "online_number_changed")
-        .catch((smsError) => console.error("Number change notice failed for", access.memberId, smsError))
+    // The new number has to prove itself. The PIN is tied to this member AND
+    // this number, and kept apart from sign-in PINs, so neither can stand in
+    // for the other.
+    const client = clientKey(request)
+    const saved = Object.keys(changed).length > 0
+    const profile = saved ? await getMemberProfile(access.memberId) : undefined
+    const wait = lockedFor(`sms:${client}`)
+    if (wait) {
+      return NextResponse.json({ error: `Too many PINs sent from here. Please try again in ${wait} minute${wait === 1 ? "" : "s"}.`, profile, saved }, { status: 429, headers: { "Retry-After": String(wait * 60) } })
     }
-    const profile = await getMemberProfile(access.memberId)
-    return NextResponse.json({ profile })
+    const issued = await issueMobileChangeCode(access.memberId, newMobile, client)
+    if (!issued.ok) {
+      const error = issued.reason === "cooldown"
+        ? `A PIN was just sent. You can ask for another in ${issued.retryAfter} seconds.`
+        : "Too many PINs sent for a number change in the last hour. Please try again later, or ask the team at the lounge."
+      return NextResponse.json({ error, retryAfter: issued.reason === "cooldown" ? issued.retryAfter : undefined, profile, saved }, { status: 429 })
+    }
+    recordFailure(`sms:${client}`)
+    await sendSms(newMobile, `Your DLC PIN to make this your sign-in number is ${issued.code}. It expires in ${CODE_TTL_MINUTES} minutes. Never share it. The DLC team will never ask for it.`, "online_number_verify")
+
+    return NextResponse.json({ step: "verify-mobile", sentTo: maskMobile(newMobile), expiresInMinutes: CODE_TTL_MINUTES, resendAfter: RESEND_AFTER_SECONDS, profile, saved })
   } catch (error) {
     console.error("Profile update error", error)
     return NextResponse.json({ error: "Could not save your details" }, { status: 500 })

@@ -106,6 +106,9 @@ html:has(.sf), body:has(.sf) { background: #fff; }
 .sf-check { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.5; color: #4f5560; margin: 4px 0 16px; cursor: pointer; }
 .sf-check input { width: 18px; height: 18px; accent-color: var(--sf-blue); margin-top: 1px; }
 .sf-hint { font-size: 12px; line-height: 1.6; color: var(--sf-muted); margin: 0 0 16px; }
+.sf-verify { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--sf-line); }
+.sf-verify h3 { margin: 0 0 8px; font-size: 16px; letter-spacing: -.02em; text-transform: uppercase; }
+.sf-verify .sf-field input { max-width: 220px; font-size: 20px; letter-spacing: .4em; font-variant-numeric: tabular-nums; }
 
 /* ── Buttons ────────────────────────────────────────────────────────────── */
 .sf-cta, .sf-ghost, .sf-chip {
