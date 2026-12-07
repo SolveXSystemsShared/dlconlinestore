@@ -89,6 +89,12 @@ Signing in is a Member ID, then a 6-digit PIN by SMS (`/api/members/verify`,
   "check your phone" answer. Each member gets at most one PIN a minute and five
   an hour.
 
+Registration (`/api/members/register`) follows the same rules. When any
+detail already belongs to a membership it gives one message that names no
+field, so it cannot be used to check whether someone's phone, email or ID
+number is on the member list. Each client gets 5 attempts an hour and 2
+"already registered" answers a day, counted in the same table.
+
 **Apply `supabase/migrations/20261207120000_signin_attempts.sql` before
 deploying**: until it exists, sign-in refuses with "could not send your PIN".
 

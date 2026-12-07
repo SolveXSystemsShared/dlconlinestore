@@ -4,16 +4,17 @@ import { isPreviewMode } from "./preview"
 import { clearFailures, lockedFor, recordFailure, type Limit } from "./rate-limit"
 
 /**
- * Sign-in attempt limits shared by every server instance.
+ * Sign-in and registration attempt limits shared by every server instance.
  *
  * lib/rate-limit.ts counts in one instance's memory, which on Vercel means the
  * limit is multiplied by however many instances happen to be running. Signing
- * in is where that matters most, because a guesser there is testing Member IDs
- * and PINs, so these limits live in the database (online_signin_attempts,
+ * in and registering are where that matters most, because a guesser there is
+ * testing Member IDs, PINs or someone's phone, email or ID number against the
+ * member list, so these limits live in the database (online_signin_attempts,
  * migration 20261207120000_signin_attempts.sql).
  *
  * Keys are stored as a keyed hash, never as the IP address itself. A database
- * error is thrown, not swallowed: sign-in fails closed rather than unlimited.
+ * error is thrown, not swallowed: these routes fail closed rather than unlimited.
  *
  * The design preview has no database, so it keeps the in-memory counter.
  */
