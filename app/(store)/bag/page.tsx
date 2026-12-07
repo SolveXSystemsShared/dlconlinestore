@@ -1,6 +1,6 @@
 "use client"
 
-import { FormEvent, Suspense, useEffect, useMemo, useState } from "react"
+import { FormEvent, Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { StoreFooter, StoreHeader } from "@/components/store-header"
 import { credits } from "@/lib/format"
@@ -23,6 +23,9 @@ function CheckoutForm() {
   const [notes, setNotes] = useState("")
   const [message, setMessage] = useState("")
   const [busy, setBusy] = useState(false)
+  // Set synchronously, so a double click or a second Enter before React
+  // re-renders cannot send two exchange requests.
+  const sending = useRef(false)
   const [pricedQuote, setQuote] = useState<CheckoutQuote | null>(null)
   // An empty bag has nothing to settle, whatever the last quote said.
   const quote = cart.length ? pricedQuote : null
@@ -133,6 +136,8 @@ function CheckoutForm() {
     if (!member) return setMessage("Verify your DLC Member ID first.")
     if (!cart.length) return setMessage("Add at least one product to your bag first.")
     if (!accepted) return setMessage("Please accept the Terms & Conditions to send your request.")
+    if (sending.current) return
+    sending.current = true
     setBusy(true)
     try {
       const response = await fetch("/api/orders", {
@@ -149,6 +154,7 @@ function CheckoutForm() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not send your exchange request")
     }
+    sending.current = false
     setBusy(false)
   }
 

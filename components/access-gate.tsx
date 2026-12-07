@@ -5,7 +5,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { formatMemberId, isCompleteMemberId, MEMBER_ID_PREFIX } from "@/lib/format"
 
-type GateState = "checking" | "age" | "member" | "pin" | "allowed" | "blocked"
+type GateState = "checking" | "age" | "member" | "not-member" | "pin" | "allowed" | "blocked"
 type Session = { state: "allowed"; memberName: string } | { state: "member" | "age" }
 
 /** Reads the signed cookies and returns the gate screen they entitle you to. */
@@ -32,7 +32,6 @@ export function AccessGate({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   // Where the SMS PIN went, and when another may be asked for.
-  const [sentTo, setSentTo] = useState("")
   const [pin, setPin] = useState("")
   const [resendAt, setResendAt] = useState(0)
   const [now, setNow] = useState(() => Date.now())
@@ -100,13 +99,13 @@ export function AccessGate({ children }: { children: React.ReactNode }) {
     try {
       const response = await fetch("/api/members/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ memberId }) })
       const data = await response.json().catch(() => ({}))
+      if (response.status === 404 && data.code === "not_member" && !resend) { setState("not-member"); return }
       if (data.retryAfter) setResendAt(Date.now() + data.retryAfter * 1000)
       if (!response.ok) throw new Error(data.error || "We could not send your PIN")
-      setSentTo(data.sentTo)
       setResendAt(Date.now() + (data.resendAfter || 60) * 1000)
       setPin("")
       setState("pin")
-      if (resend) setNotice("New PIN sent.")
+      if (resend) setNotice("New PIN requested.")
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "We could not send your PIN")
     } finally { setBusy(false) }
@@ -141,6 +140,7 @@ export function AccessGate({ children }: { children: React.ReactNode }) {
     age: "Howzit! Quick check before we go in.",
     blocked: "Sorry, this one is for adults only.",
     member: "Welcome in. Pop your Member ID below.",
+    "not-member": "New here? Register first and we will see you inside.",
     pin: "Nearly there. Check your SMS for the PIN.",
     allowed: "",
   }[state]
@@ -187,10 +187,21 @@ export function AccessGate({ children }: { children: React.ReactNode }) {
           <div className="sfgate__actions"><button className="sfgate__btn sfgate__btn--yes" disabled={busy || !isCompleteMemberId(memberId)}>{busy ? <><i className="sfgate__spinner" aria-hidden="true" />SENDING PIN…</> : "ENTER"}</button></div>
           <p className="sfgate__legal">No Member ID yet? <Link href="/register">Register as a member</Link></p>
         </form>}
+        {state === "not-member" && <div role="alertdialog" aria-labelledby="sfgateTitle" aria-describedby="sfgateNotMember">
+          <p className="sfgate__eyebrow">NOT A MEMBER YET</p>
+          <h1 id="sfgateTitle">We couldn&apos;t<br />find that ID.</h1>
+          <p className="sfgate__copy" id="sfgateNotMember">There is no DLC membership with <strong>{memberId}</strong>. Only registered, approved members can sign in and request exchanges online. Register first, and once the DLC team approves your membership you can sign in here with your Member ID.</p>
+          <div className="sfgate__actions">
+            {/* A full page load, so the gate starts fresh on the registration page. */}
+            <a className="sfgate__btn sfgate__btn--yes" href="/register" style={{ textDecoration: "none" }} autoFocus>REGISTER AS A MEMBER</a>
+            <button type="button" className="sfgate__btn" onClick={() => { setError(""); setState("member") }}>TRY A DIFFERENT ID</button>
+          </div>
+          <p className="sfgate__legal">Already registered at the lounge? Ask the team for your Member ID.</p>
+        </div>}
         {state === "pin" && <form onSubmit={(event) => { event.preventDefault(); checkPin(pin) }}>
           <p className="sfgate__eyebrow">CHECK YOUR PHONE</p>
           <h1 id="sfgateTitle">Enter your<br />PIN.</h1>
-          <p className="sfgate__copy">We sent a 6-digit PIN by SMS to the number on your membership, <strong>{sentTo}</strong>. It expires in 10 minutes.{notice && <> <em className="sfgate__sent">{notice}</em></>}</p>
+          <p className="sfgate__copy">If <strong>{memberId}</strong> is an active membership, a 6-digit PIN is on its way by SMS to the number on it. It expires in 10 minutes.{notice && <> <em className="sfgate__sent">{notice}</em></>}</p>
           <label className="sfgate__field">
             <span>SMS PIN</span>
             <input className="sfgate__pin" autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" maxLength={6} spellCheck={false} placeholder="••••••" value={pin} aria-describedby={error ? "sfgateError" : undefined}
@@ -202,7 +213,7 @@ export function AccessGate({ children }: { children: React.ReactNode }) {
             <button type="button" className="sfgate__link" disabled={busy || resendIn > 0} onClick={() => requestPin(undefined, true)}>Send a new PIN</button>{resendIn > 0 && ` in ${resendIn}s`}
             {" · "}<button type="button" className="sfgate__link" disabled={busy} onClick={() => { setError(""); setState("member") }}>Use a different Member ID</button>
           </p>
-          <p className="sfgate__legal">Wrong number, or no phone with you? Ask the team at the lounge to update your membership.</p>
+          <p className="sfgate__legal">No SMS after a minute? Your membership may not be active for online sign-in yet, or we may not have your number. Please come in to the lounge and the team will sort it out with you.</p>
         </form>}
         {memberName && <p className="sfgate__copy">Welcome, {memberName}.</p>}
         {state !== "checking" && <p className="sfgate__legal">By entering, you confirm that you meet the minimum age requirement. <a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a> · <a href="/cookies.html">Cookies</a></p>}

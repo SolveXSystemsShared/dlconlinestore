@@ -36,30 +36,6 @@ export type MemberLookup =
     }
 
 /**
- * What to tell someone whose ID did not get them in.
- *
- * A refusal names the state rather than being vague about it: someone holding
- * a live Member ID that stops working needs to know whether the problem is a
- * typo, an approval still pending, or a membership the team has stopped.
- */
-export function memberLookupMessage(lookup: Extract<MemberLookup, { found: true }> | { found: false }) {
-  if (!lookup.found) return "We could not find that DLC Member ID. Check the digits and try again."
-  if (lookup.verdict === "pending") {
-    return "Your membership is still awaiting approval. The DLC team will confirm it shortly."
-  }
-  if (lookup.verdict === "deactivated") {
-    const state = (lookup.status || "").trim().toLowerCase()
-    if (lookup.source === "staff") {
-      return "That staff account is no longer active at DLC. Please speak to the team."
-    }
-    return state
-      ? `That membership is currently ${state} and cannot be used to shop. Please speak to the DLC team.`
-      : "That membership is no longer active. Please speak to the DLC team."
-  }
-  return ""
-}
-
-/**
  * Looks up a DLC Member ID.
  *
  * `members` is the membership roll and is checked first. CDASH staff —

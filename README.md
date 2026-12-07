@@ -72,6 +72,26 @@ values
 The service-role key is server-only. It must never be used in client components or
 exposed as a `NEXT_PUBLIC_*` variable.
 
+## Signing in
+
+Signing in is a Member ID, then a 6-digit PIN by SMS (`/api/members/verify`,
+`/api/members/verify-code`). What a stranger can learn from it is kept small:
+
+- An ID that is on no membership gets a "not a member yet" screen that links to
+  `/register`. Every ID that does exist gets the same "check your phone" answer,
+  whether it is active, awaiting approval, stopped or has no number on file.
+- Only an active member with a number on file is texted, and only their PIN.
+  Nothing else costs an SMS.
+- Every failed PIN gets the same message.
+- Attempts are counted in the database so the limits hold across every server
+  (`lib/signin-limit.ts`): 8 tries per client in 15 minutes, and past 300
+  "not a member" answers site-wide in 15 minutes, unknown IDs get the ordinary
+  "check your phone" answer. Each member gets at most one PIN a minute and five
+  an hour.
+
+**Apply `supabase/migrations/20261207120000_signin_attempts.sql` before
+deploying**: until it exists, sign-in refuses with "could not send your PIN".
+
 ## Card settlement (Paystack)
 
 Every online exchange request is settled by card through Paystack before the
