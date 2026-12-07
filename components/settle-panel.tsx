@@ -42,7 +42,12 @@ export function SettlePanel({ orderId, amountDue, returnedReference }: { orderId
       .finally(() => setConfirming(false))
   }, [orderId, returnedReference, router])
 
+  // Set synchronously: a double click must not open two card checkouts.
+  const opening = useRef(false)
+
   async function settle() {
+    if (opening.current) return
+    opening.current = true
     setMessage("")
     setBusy(true)
     try {
@@ -56,6 +61,7 @@ export function SettlePanel({ orderId, amountDue, returnedReference }: { orderId
       window.location.assign(data.authorizationUrl)
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "We could not open settlement just now.")
+      opening.current = false
       setBusy(false)
     }
   }

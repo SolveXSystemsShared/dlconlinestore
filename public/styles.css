@@ -189,6 +189,7 @@ html.age-gate-active, html.age-gate-active body { overflow: hidden !important; }
 .age-gate h1 { margin:0; font-size:clamp(48px,8vw,88px); line-height:.88; letter-spacing:-.055em; text-transform:uppercase; }
 .age-gate__copy { max-width:480px; margin:24px auto 0; font-size:13px; line-height:1.65; opacity:.78; }
 .age-gate__actions { display:flex; justify-content:center; gap:10px; margin-top:30px; flex-wrap:wrap; }
+a.age-gate__btn { display:inline-flex; align-items:center; justify-content:center; text-decoration:none; box-sizing:border-box; }
 .age-gate__btn { min-width:172px; border-radius:999px; padding:15px 22px; border:1px solid rgba(255,255,255,.55); font:inherit; font-size:10px; font-weight:950; letter-spacing:1.4px; cursor:pointer; transition:transform .2s ease, background .2s ease, color .2s ease; }
 .age-gate__btn:hover { transform:translateY(-2px); }
 .age-gate__btn--yes { background:#fff; color:#1a6ef0; }

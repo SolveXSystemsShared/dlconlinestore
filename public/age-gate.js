@@ -98,11 +98,22 @@
         </div>
         <p class="age-gate__legal">No Member ID yet? <a href="/register">Register as a member</a> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a> · <a href="cookies.html">Cookies</a></p>
       </form>`,
+    notMember: () => `
+      <div class="age-gate__question" role="alertdialog" aria-labelledby="ageGateTitle" aria-describedby="ageGateNotMember">
+        <p class="age-gate__eyebrow">NOT A MEMBER YET</p>
+        <h1 id="ageGateTitle">WE COULDN'T<br>FIND THAT ID.</h1>
+        <p class="age-gate__copy" id="ageGateNotMember">There is no DLC membership with <strong>${escapeHtml(pinState.memberId)}</strong>. Only registered, approved members can sign in and request exchanges online. Register first, and once the DLC team approves your membership you can sign in here with your Member ID.</p>
+        <div class="age-gate__actions">
+          <a class="age-gate__btn age-gate__btn--yes" href="/register">REGISTER AS A MEMBER</a>
+          <button class="age-gate__btn age-gate__btn--no" data-gate-action="change" type="button">TRY A DIFFERENT ID</button>
+        </div>
+        <p class="age-gate__legal">Already registered at the lounge? Ask the team for your Member ID.</p>
+      </div>`,
     pin: () => `
       <form class="age-gate__question" data-gate-pin novalidate>
         <p class="age-gate__eyebrow">CHECK YOUR PHONE</p>
         <h1 id="ageGateTitle">ENTER YOUR<br>PIN.</h1>
-        <p class="age-gate__copy">We sent a 6-digit PIN by SMS to the number on your membership, <strong>${escapeHtml(pinState.sentTo)}</strong>. It expires in ${pinState.expiresInMinutes} minutes.</p>
+        <p class="age-gate__copy">If <strong>${escapeHtml(pinState.memberId)}</strong> is an active membership, a 6-digit PIN is on its way by SMS to the number on it. It expires in ${pinState.expiresInMinutes} minutes.</p>
         <label class="age-gate__field">
           <span>SMS PIN</span>
           <input name="pin" class="age-gate__pin" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" spellcheck="false" placeholder="••••••" aria-describedby="ageGateError">
@@ -115,13 +126,13 @@
           <button type="button" class="age-gate__link" data-gate-action="resend" disabled>Send a new PIN</button>
           <span data-gate-resend-wait></span> · <button type="button" class="age-gate__link" data-gate-action="change">Use a different Member ID</button>
         </p>
-        <p class="age-gate__legal">Wrong number, or no phone with you? Ask the team at the lounge to update your membership.</p>
+        <p class="age-gate__legal">No SMS after a minute? Your membership may not be active for online sign-in yet, or we may not have your number. Please come in to the lounge and the team will sort it out with you.</p>
       </form>`,
   };
 
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  // The member being signed in and where their PIN went, between the two screens.
-  const pinState = { memberId: '', sentTo: '', expiresInMinutes: 10, resendAt: 0 };
+  // The Member ID being signed in, between the two screens.
+  const pinState = { memberId: '', expiresInMinutes: 10, resendAt: 0 };
   let resendTimer = null;
   function tickResend() {
     clearInterval(resendTimer);
@@ -144,6 +155,7 @@
     age: 'Howzit! Quick check before we go in.',
     denied: 'Sorry, this one is for adults only.',
     member: 'Welcome in. Pop your Member ID below.',
+    notMember: 'New here? Register first and we will see you inside.',
     pin: 'Nearly there. Check your SMS for the PIN.',
   };
 
@@ -286,21 +298,28 @@
     requestPin(gate.querySelector('input[name="memberId"]').value, false);
   }
 
-  /** Step one: the Member ID in, a PIN out by SMS to the number CDASH holds. */
+  /** Step one: the Member ID in. The server answers every ID alike; a PIN goes by SMS only to a real, active membership. */
   async function requestPin(memberId, resend) {
     setBusy(true, resend ? null : 'SENDING PIN…');
     showError('');
     try {
       const response = await fetch('/api/members/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ memberId }) });
       const data = await response.json().catch(() => ({}));
+      if (response.status === 404 && data.code === 'not_member' && !resend) {
+        pinState.memberId = memberId;
+        setBusy(false);
+        mount('notMember');
+        gate.querySelector('.age-gate__btn--yes')?.focus();
+        return;
+      }
       if (!response.ok) {
         if (data.retryAfter) pinState.resendAt = Date.now() + data.retryAfter * 1000;
         throw new Error(data.error || 'We could not send your PIN');
       }
-      Object.assign(pinState, { memberId, sentTo: data.sentTo, expiresInMinutes: data.expiresInMinutes || 10, resendAt: Date.now() + (data.resendAfter || 60) * 1000 });
+      Object.assign(pinState, { memberId, expiresInMinutes: data.expiresInMinutes || 10, resendAt: Date.now() + (data.resendAfter || 60) * 1000 });
       setBusy(false);
       mount('pin');
-      if (resend) { const copy = gate.querySelector('.age-gate__copy'); if (copy) copy.insertAdjacentHTML('beforeend', ' <em class="age-gate__sent">New PIN sent.</em>'); }
+      if (resend) { const copy = gate.querySelector('.age-gate__copy'); if (copy) copy.insertAdjacentHTML('beforeend', ' <em class="age-gate__sent">New PIN requested.</em>'); }
       tickResend();
     } catch (reason) {
       setBusy(false);
