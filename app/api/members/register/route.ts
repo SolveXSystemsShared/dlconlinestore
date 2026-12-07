@@ -24,7 +24,7 @@ import { memberNameProblem } from "@/lib/member-name"
 const input = z.object({
   fullName: z.string().trim().max(120).superRefine((value, ctx) => {
     const problem = memberNameProblem(value)
-    if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem })
+    if (problem) ctx.addIssue({ code: "custom", message: problem })
   }),
   email: z.string().trim().email().max(160),
   // The sign-in PIN is texted to this number, so it must be a real South African
