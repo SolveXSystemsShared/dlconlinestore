@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
-import { getMemberAccess, MEMBER_COOKIE } from "@/lib/member-access"
-import { activeMemberFor } from "@/lib/member-session"
+import { getMemberAccess } from "@/lib/member-access"
+import { activeMemberFor, clearMemberCookie } from "@/lib/member-session"
 
 /**
  * The gate's source of truth on page load.
@@ -31,9 +31,7 @@ export async function GET() {
     if (!member) {
       // The cookie outlived the membership — drop it so the gate asks again
       // instead of re-checking a dead ID on every navigation.
-      const response = NextResponse.json({ ageConfirmed: access.ageConfirmed, member: null })
-      response.cookies.set({ name: MEMBER_COOKIE, value: "", path: "/", maxAge: 0 })
-      return response
+      return clearMemberCookie(NextResponse.json({ ageConfirmed: access.ageConfirmed, member: null }))
     }
     return NextResponse.json({ ageConfirmed: access.ageConfirmed, member })
   } catch (error) {

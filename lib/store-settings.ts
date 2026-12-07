@@ -54,6 +54,7 @@ export async function getFulfillmentStoreId(): Promise<string | null> {
 /** Drops the cache so a change made through the settings API is visible at once. */
 export function clearFulfillmentStoreCache() {
   cached = null
+  collectionCache = null
 }
 
 /**
@@ -69,6 +70,8 @@ export async function requireFulfillmentStoreId(): Promise<string> {
   return storeId
 }
 
+let collectionCache: { storeId: string; point: CollectionPoint | null; readAt: number } | null = null
+
 /**
  * Where members collect online exchange requests: the fulfilment store, as
  * CDASH's `stores` row describes it.
@@ -81,13 +84,18 @@ export async function requireFulfillmentStoreId(): Promise<string> {
 export async function getCollectionPoint(): Promise<CollectionPoint | null> {
   const storeId = await getFulfillmentStoreId()
   if (!storeId) return null
+  // Same half-minute life as the setting: the bag and every exchange request
+  // ask for it, and a store's address changes even less often.
+  if (collectionCache?.storeId === storeId && Date.now() - collectionCache.readAt < SETTINGS_TTL_MS) return collectionCache.point
   const { data, error } = await getSupabaseAdmin().from("stores").select("name, address, phone").eq("id", storeId).maybeSingle()
   if (error) {
+    // Not cached, so the next request tries again.
     console.error("Collection point could not be read", error)
     return null
   }
-  if (!data) return null
-  return { name: data.name as string, address: (data.address as string | null)?.trim() || null, phone: (data.phone as string | null)?.trim() || null }
+  const point = data ? { name: data.name as string, address: (data.address as string | null)?.trim() || null, phone: (data.phone as string | null)?.trim() || null } : null
+  collectionCache = { storeId, point, readAt: Date.now() }
+  return point
 }
 
 /** One line for the exchange record, so staff see at a glance how it leaves the store. */

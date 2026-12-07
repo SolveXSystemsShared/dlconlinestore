@@ -7,7 +7,7 @@ import { notifyStaff } from "@/lib/notify-staff"
 import { isPreviewMode } from "@/lib/preview"
 import { validateSaId } from "@/lib/sa-id"
 import { clientKey, lockedFor, recordFailure } from "@/lib/rate-limit"
-import { parseSaMobile, phoneKey } from "@/lib/phone"
+import { parseSaMobile, phoneCandidatePattern, phoneKey } from "@/lib/phone"
 import { maskMobile, sendSms } from "@/lib/sms"
 import {
   ageInYears,
@@ -140,13 +140,23 @@ export async function POST(request: NextRequest) {
       if (existingError) throw existingError
       return Boolean(existing?.length)
     }
-    if (await exact("email", email)) clashes.push({ field: "email", message: duplicateMessage("email address") })
     const key = phoneKey(mobile.stored)
-    const { data: sameEnding, error: phoneError } = await supabase.from("members").select("mobile_number").ilike("mobile_number", `%${key.slice(-3)}%`)
-    if (phoneError) throw phoneError
-    if ((sameEnding || []).some((row) => phoneKey(row.mobile_number as string | null) === key)) clashes.push({ field: "mobileNumber", message: duplicateMessage("phone number") })
-    if (idNumber && (await exact("id_number", idNumber))) clashes.push({ field: "idNumber", message: duplicateMessage("ID number") })
-    if (body.foreignPassport && (await exact("foreign_passport", body.foreignPassport))) clashes.push({ field: "foreignPassport", message: duplicateMessage("passport number") })
+    const phoneTaken = async () => {
+      const { data: sameEnding, error: phoneError } = await supabase.from("members").select("mobile_number").ilike("mobile_number", phoneCandidatePattern(key))
+      if (phoneError) throw phoneError
+      return (sameEnding || []).some((row) => phoneKey(row.mobile_number as string | null) === key)
+    }
+    // Independent reads, so they run together rather than one after another.
+    const [emailTaken, mobileTaken, idTaken, passportTaken] = await Promise.all([
+      exact("email", email),
+      phoneTaken(),
+      idNumber ? exact("id_number", idNumber) : false,
+      body.foreignPassport ? exact("foreign_passport", body.foreignPassport) : false,
+    ])
+    if (emailTaken) clashes.push({ field: "email", message: duplicateMessage("email address") })
+    if (mobileTaken) clashes.push({ field: "mobileNumber", message: duplicateMessage("phone number") })
+    if (idTaken) clashes.push({ field: "idNumber", message: duplicateMessage("ID number") })
+    if (passportTaken) clashes.push({ field: "foreignPassport", message: duplicateMessage("passport number") })
     if (clashes.length) return NextResponse.json({ error: clashes[0].message, clashes }, { status: 409 })
 
     // A referral code must belong to a real member; a mistyped one is caught

@@ -34,3 +34,13 @@ export function phoneKey(phone: string | null | undefined): string {
   if (digits.length === 9 && /^[678]/.test(digits)) return `0${digits}`
   return digits
 }
+
+/**
+ * An `ilike` pattern that narrows `members.mobile_number` to rows that could
+ * share this key, to be confirmed with `phoneKey`. The last four digits stay
+ * together in every saved form ("+27821234567", "082 123 4567",
+ * "+27 82 123 4567"), and match a tenth as many rows as three digits did.
+ */
+export function phoneCandidatePattern(key: string) {
+  return `%${key.slice(-4)}%`
+}

@@ -3,7 +3,7 @@ import { z } from "zod"
 import { readJsonBody } from "@/lib/request-body"
 import { getSupabaseAdmin } from "@/lib/supabase-admin"
 import { getMemberAccess } from "@/lib/member-access"
-import { lookupMember } from "@/lib/members"
+import { findOpenStaff } from "@/lib/members"
 import { clearFulfillmentStoreCache, getFulfillmentStoreId } from "@/lib/store-settings"
 
 const input = z.object({ storeId: z.string().min(1).max(64) })
@@ -23,11 +23,20 @@ const input = z.object({ storeId: z.string().min(1).max(64) })
 async function requireDirector() {
   const access = await getMemberAccess()
   if (!access.ageConfirmed || !access.memberId) return { ok: false as const, response: NextResponse.json({ error: "Sign in with your DLC Member ID first" }, { status: 401 }) }
-  const member = await lookupMember(access.memberId)
-  if (!member.found || member.source !== "staff" || (member.role || "").toLowerCase() !== "director") {
+  // Asked of the staff account itself, every time: a director whose account was
+  // closed in CDASH loses this the moment it closes, not when their week-long
+  // cookie runs out, and a director who also has a members row still counts.
+  let staff: Awaited<ReturnType<typeof findOpenStaff>>
+  try {
+    staff = await findOpenStaff(access.memberId)
+  } catch (error) {
+    console.error("Director check failed", access.memberId, error)
+    return { ok: false as const, response: NextResponse.json({ error: "We could not check your access just now. Please try again." }, { status: 503 }) }
+  }
+  if (!staff || (staff.role || "").toLowerCase() !== "director") {
     return { ok: false as const, response: NextResponse.json({ error: "Only DLC directors can change online fulfilment" }, { status: 403 }) }
   }
-  return { ok: true as const, member }
+  return { ok: true as const, member: staff }
 }
 
 export async function GET() {

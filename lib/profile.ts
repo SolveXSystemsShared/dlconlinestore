@@ -4,7 +4,7 @@ import { lookupMember } from "./members"
 import type { MemberProfile } from "./types"
 import { getFulfillmentStoreId } from "./store-settings"
 import { isPreviewMode, previewMemberRow } from "./preview"
-import { parseSaMobile, phoneKey } from "./phone"
+import { parseSaMobile, phoneCandidatePattern, phoneKey } from "./phone"
 
 /** The members row a member edits, by Member ID. Null for staff with no membership row. */
 export type EditableMemberRow = { id: string; email: string | null; mobile_number: string | null; residential_address: string | null; marketing_opt_in: boolean | null }
@@ -53,7 +53,7 @@ export async function checkNewMobile(row: EditableMemberRow, input: string): Pro
   if (!isPreviewMode()) {
     // Compared by key, as registration does: older members carry both the
     // 082… and +27… forms, so an exact match would miss the other spelling.
-    const { data: sameEnding, error } = await getSupabaseAdmin().from("members").select("id, mobile_number").ilike("mobile_number", `%${key.slice(-3)}%`).neq("id", row.id)
+    const { data: sameEnding, error } = await getSupabaseAdmin().from("members").select("id, mobile_number").ilike("mobile_number", phoneCandidatePattern(key)).neq("id", row.id)
     if (error) throw error
     if ((sameEnding || []).some((other) => phoneKey(other.mobile_number as string | null) === key)) {
       return { ok: false, status: 409, error: "That phone number is already registered to another member." }

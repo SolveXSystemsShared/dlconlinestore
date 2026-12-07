@@ -139,6 +139,20 @@ export async function lookupMember(rawMemberId: string, options: { signin?: bool
   }
 }
 
+/**
+ * The open CDASH staff account behind a Member ID, or null. Unlike
+ * `lookupMember` this ignores the membership roll, so a director who also has
+ * a `members` row is still recognised as a director, and a closed staff
+ * account (deleted_at set) is never one.
+ */
+export async function findOpenStaff(rawMemberId: string): Promise<{ memberId: string; name: string; role: string | null } | null> {
+  const memberId = normalizeMemberId(rawMemberId)
+  if (!/^[A-Z0-9-]+$/.test(memberId) || isPreviewMode()) return null
+  const staff = await findStaff(getSupabaseAdmin(), memberId)
+  if (!staff || staff.deleted_at) return null
+  return { memberId: staff[STAFF_ID_COLUMN] ?? memberId, name: staff.name ?? "", role: staff.role }
+}
+
 async function findStaff(supabase: ReturnType<typeof getSupabaseAdmin>, memberId: string) {
   const { data, error } = await supabase
     .from(STAFF_TABLE)

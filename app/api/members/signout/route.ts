@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
-import { getMemberAccess, MEMBER_COOKIE } from "@/lib/member-access"
-import { forgetMember } from "@/lib/member-session"
+import { getMemberAccess } from "@/lib/member-access"
+import { clearMemberCookie, forgetMember } from "@/lib/member-session"
 
 /**
  * Signs this browser out: the member cookie is cleared (it is HTTP-only, so
@@ -10,7 +10,5 @@ import { forgetMember } from "@/lib/member-session"
 export async function POST() {
   const access = await getMemberAccess()
   if (access.memberId) forgetMember(access.memberId)
-  const response = NextResponse.json({ ok: true })
-  response.cookies.set({ name: MEMBER_COOKIE, value: "", path: "/", maxAge: 0, httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production" })
-  return response
+  return clearMemberCookie(NextResponse.json({ ok: true }))
 }
