@@ -78,6 +78,8 @@ export default function RegisterPage() {
   const [errors, setErrors] = useState<Errors>({})
   const [mobileTouched, setMobileTouched] = useState(false)
   const [serverError, setServerError] = useState("")
+  // Some detail already belongs to a membership. The server never says which.
+  const [alreadyRegistered, setAlreadyRegistered] = useState(false)
   const [reviewing, setReviewing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<Registered | null>(null)
@@ -175,6 +177,7 @@ export default function RegisterPage() {
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
         setReviewing(false)
+        setAlreadyRegistered(Boolean(data.alreadyRegistered))
         const clashes: Array<{ field: Field; message: string }> = Array.isArray(data.clashes) ? data.clashes : []
         if (clashes.length) {
           // Mark every field the server flagged; the message names the field to change.
@@ -305,7 +308,7 @@ export default function RegisterPage() {
             <label className="sfreg__check"><input type="checkbox" checked={marketingOptIn} onChange={(e) => setMarketingOptIn(e.target.checked)} /><span><strong>Optional:</strong> I would like to receive news, specials and event invitations from DLC by SMS and email. Your membership is not affected by this choice, and you can opt out at any time from your account or by telling the team at the lounge.</span></label>
           </section>
 
-          {serverError && <p className="sfreg__banner" role="alert">{serverError}</p>}
+          {serverError && <p className="sfreg__banner" role="alert">{serverError}{alreadyRegistered && <> <a href="/index.html?home=1">Sign in with your Member ID</a></>}</p>}
           <button className="sfgate__btn sfgate__btn--yes sfreg__submit" type="submit">REVIEW MY DETAILS <span aria-hidden="true">→</span></button>
           <p className="sfgate__legal">Already a member? <a href="/">Enter your Member ID</a> · <a href="/privacy.html">Privacy Policy</a></p>
         </form>

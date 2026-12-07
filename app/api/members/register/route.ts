@@ -6,7 +6,8 @@ import { AGE_COOKIE, getMemberAccess } from "@/lib/member-access"
 import { notifyStaff } from "@/lib/notify-staff"
 import { isPreviewMode } from "@/lib/preview"
 import { validateSaId } from "@/lib/sa-id"
-import { clientKey, lockedFor, recordFailure } from "@/lib/rate-limit"
+import { clientKey } from "@/lib/rate-limit"
+import { recordSigninAttempt, signinWait } from "@/lib/signin-limit"
 import { parseSaMobile, phoneCandidatePattern, phoneKey } from "@/lib/phone"
 import { maskMobile, sendSms } from "@/lib/sms"
 import {
@@ -55,14 +56,22 @@ const input = z.object({
 })
 
 /**
- * Says a detail is already registered WITHOUT saying to whom. CDASH's staff
- * screen names the member and their Member ID; on the public registration page
- * that would hand a stranger someone's name and the only thing needed to sign
- * in as them, just for typing in their phone number or email.
+ * The one answer when any detail already belongs to a membership. It names
+ * neither the member nor the FIELD: naming the field would let anyone fill the
+ * form with one real phone number, email or ID number and random everything
+ * else, and learn whether that person is a DLC member.
  */
-function duplicateMessage(field: string) {
-  return `This ${field} is already registered with DLC. If it's yours, enter your Member ID at the gate, or ask the team at the lounge to help.`
-}
+const ALREADY_REGISTERED = "Some of these details already belong to a DLC membership, so we cannot register you again online. If you are already a member, sign in with your Member ID. If you are not sure, please come in to the lounge and the team will help you."
+
+/**
+ * Registration limits, counted in the database so they hold across every
+ * server (lib/signin-limit.ts). Every attempt counts, not just failures, and a
+ * client that has been told "already registered" twice in a day is refused
+ * until the day is out, so the form cannot be used to test details against
+ * the member list.
+ */
+const ATTEMPT_LIMIT = { windowMs: 60 * 60 * 1000, max: 5 }
+const CLASH_LIMIT = { windowMs: 24 * 60 * 60 * 1000, max: 2 }
 
 export async function POST(request: NextRequest) {
   try {
@@ -71,12 +80,17 @@ export async function POST(request: NextRequest) {
     if (!access.ageConfirmed) return NextResponse.json({ error: "Age confirmation is required first" }, { status: 403 })
 
     // Every attempt counts, not just failures: the duplicate checks below say
-    // whether a phone, email or ID is already a member, so unlimited tries
-    // would let a script test details against the member list.
-    const client = `register:${clientKey(request)}`
-    const wait = lockedFor(client)
-    if (wait) return NextResponse.json({ error: `Too many registration attempts. Please try again in ${wait} minute${wait === 1 ? "" : "s"}, or ask the team at the lounge.` }, { status: 429, headers: { "Retry-After": String(wait * 60) } })
-    recordFailure(client)
+    // whether details already belong to a member, so unlimited tries would let
+    // a script test details against the member list.
+    const client = clientKey(request)
+    const attemptKey = `register:${client}`
+    const clashKey = `register-clash:${client}`
+    const wait = Math.max(await signinWait(attemptKey, ATTEMPT_LIMIT), await signinWait(clashKey, CLASH_LIMIT))
+    if (wait) {
+      const when = wait >= 120 ? `in ${Math.ceil(wait / 60)} hours` : `in ${wait} minute${wait === 1 ? "" : "s"}`
+      return NextResponse.json({ error: `Too many registration attempts. Please try again ${when}, or come in to the lounge and the team will register you.` }, { status: 429, headers: { "Retry-After": String(wait * 60) } })
+    }
+    await recordSigninAttempt(attemptKey, ATTEMPT_LIMIT)
 
     const json = await readJsonBody(request, MAX_REGISTRATION_BODY)
     if (!json.ok) return json.response
@@ -126,14 +140,12 @@ export async function POST(request: NextRequest) {
 
     const supabase = getSupabaseAdmin()
 
-    // The same duplicate gates CDASH applies, and every clashing field is
-    // reported together so the form can mark them all at once. Email is the
-    // only one the database enforces with a unique index; the rest are checked
-    // here so the storefront cannot quietly create a second record for someone
-    // who is already a member. A mobile is compared by `phoneKey`, because
-    // older members carry both the 082… and +27… forms of the same number.
-    // Like CDASH, only the FIELD is named — never whose record it is.
-    const clashes: Array<{ field: "email" | "mobileNumber" | "idNumber" | "foreignPassport"; message: string }> = []
+    // The same duplicate gates CDASH applies. Email is the only one the
+    // database enforces with a unique index; the rest are checked here so the
+    // storefront cannot quietly create a second record for someone who is
+    // already a member. A mobile is compared by `phoneKey`, because older
+    // members carry both the 082… and +27… forms of the same number. Unlike
+    // CDASH's staff screen, the answer names no field (see ALREADY_REGISTERED).
     const exact = async (column: string, value: string) => {
       const { data: existing, error: existingError } = await supabase.from("members").select("id").eq(column, value).limit(1)
       // Fail fast rather than risk creating a duplicate member.
@@ -147,17 +159,16 @@ export async function POST(request: NextRequest) {
       return (sameEnding || []).some((row) => phoneKey(row.mobile_number as string | null) === key)
     }
     // Independent reads, so they run together rather than one after another.
-    const [emailTaken, mobileTaken, idTaken, passportTaken] = await Promise.all([
+    const taken = await Promise.all([
       exact("email", email),
       phoneTaken(),
       idNumber ? exact("id_number", idNumber) : false,
       body.foreignPassport ? exact("foreign_passport", body.foreignPassport) : false,
     ])
-    if (emailTaken) clashes.push({ field: "email", message: duplicateMessage("email address") })
-    if (mobileTaken) clashes.push({ field: "mobileNumber", message: duplicateMessage("phone number") })
-    if (idTaken) clashes.push({ field: "idNumber", message: duplicateMessage("ID number") })
-    if (passportTaken) clashes.push({ field: "foreignPassport", message: duplicateMessage("passport number") })
-    if (clashes.length) return NextResponse.json({ error: clashes[0].message, clashes }, { status: 409 })
+    if (taken.some(Boolean)) {
+      await recordSigninAttempt(clashKey, CLASH_LIMIT)
+      return NextResponse.json({ error: ALREADY_REGISTERED, alreadyRegistered: true }, { status: 409 })
+    }
 
     // A referral code must belong to a real member; a mistyped one is caught
     // now, while the person who gave it is still there, as CDASH does.
