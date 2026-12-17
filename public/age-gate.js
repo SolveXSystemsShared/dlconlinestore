@@ -10,19 +10,26 @@
  * Pages that only need the age check (privacy, terms) load this with
  * data-gate="age". Everything else waits on window.DLCGate.ready, which
  * resolves with { memberId, name } once the member is verified.
+ *
+ * The lounge (index.html) loads it with data-gate="lounge": an intro with
+ * ENTER LOUNGE, then the 18+ question, then the lounge video for everyone. A
+ * visitor who is not signed in scrolls until smoke fills the room; script.js
+ * then calls DLCGate.askMember() and the members-only screen opens. No product
+ * is shown, or fetched, before the member is signed in.
  */
 (() => {
   const AGE_KEY = 'dlc_age_verified_v1';
   const MEMBER_HINT_KEY = 'dlc_member_verified_v1';
   const PREFIX = 'DLC-';
   const ageOnly = document.currentScript?.dataset.gate === 'age';
+  const lounge = document.currentScript?.dataset.gate === 'lounge';
 
   const read = key => { try { return localStorage.getItem(key) === 'yes'; } catch (e) { return false; } };
   const write = (key, on) => { try { on ? localStorage.setItem(key, 'yes') : localStorage.removeItem(key); } catch (e) {} };
 
   let resolveReady;
   const ready = new Promise(resolve => { resolveReady = resolve; });
-  window.DLCGate = { ready, member: null };
+  window.DLCGate = { ready, member: null, visitor: false, askMember: () => { document.documentElement.classList.add('age-gate-over-lounge'); mount('membersOnly'); gate?.classList.add('age-gate--smoke'); } };
 
   // Asked for straight away, while the rest of the page is still being read,
   // so the answer is usually back by the time the page is built.
@@ -32,6 +39,8 @@
 
   const passed = member => {
     window.DLCGate.member = member;
+    window.DLCGate.visitor = false;
+    document.documentElement.classList.remove('lounge-visitor');
     write(MEMBER_HINT_KEY, true);
     resolveReady(member);
     window.dispatchEvent(new CustomEvent('dlc:member', { detail: member }));
@@ -47,6 +56,16 @@
     whenBody(() => mount('checking'));
   }
 
+  // Lounge only: 18+ confirmed but not signed in. The video plays; the
+  // members-only screen waits until the smoke has filled the room.
+  function enterAsVisitor() {
+    write(MEMBER_HINT_KEY, false);
+    window.DLCGate.visitor = true;
+    document.documentElement.classList.add('lounge-visitor');
+    unmount();
+    window.dispatchEvent(new CustomEvent('dlc:visitor'));
+  }
+
   function whenBody(fn) {
     if (document.body) fn();
     else document.addEventListener('DOMContentLoaded', fn, { once: true });
@@ -58,6 +77,27 @@
   };
 
   const screens = {
+    intro: () => `
+      <div class="age-gate__question">
+        <p class="age-gate__eyebrow">MIDRAND · SOUTH AFRICA</p>
+        <h1 id="ageGateTitle">COME<br>DOWN LOW.</h1>
+        <p class="age-gate__copy">The Down Low Cannabis lounge, open to adults. Step inside and have a look around.</p>
+        <div class="age-gate__actions">
+          <button class="age-gate__btn age-gate__btn--yes" data-gate-action="intro" type="button">ENTER LOUNGE</button>
+        </div>
+        <p class="age-gate__legal">18+ only. <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a> · <a href="cookies.html">Cookies</a></p>
+      </div>`,
+    membersOnly: () => `
+      <div class="age-gate__question">
+        <p class="age-gate__eyebrow">ONLY AVAILABLE TO MEMBERS</p>
+        <h1 id="ageGateTitle">LOTS TO<br>UNCOVER.</h1>
+        <p class="age-gate__copy">Every strain, preroll and wellness product on the shelf is waiting on the other side. Sign in with your DLC Member ID, or register and join the lounge.</p>
+        <div class="age-gate__actions">
+          <button class="age-gate__btn age-gate__btn--yes" data-gate-action="change" type="button">ENTER MY MEMBER ID</button>
+          <a class="age-gate__btn age-gate__btn--no" href="/register">REGISTER AS A MEMBER</a>
+        </div>
+        <p class="age-gate__legal">${lounge ? '<button type="button" class="age-gate__link" data-gate-action="lounge">Back to the lounge</button> · ' : ''}<a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a> · <a href="cookies.html">Cookies</a></p>
+      </div>`,
     checking: () => `
       <div class="age-gate__question">
         <p class="age-gate__eyebrow">DOWN LOW CANNABIS</p>
@@ -86,8 +126,8 @@
     member: () => `
       <form class="age-gate__question" data-gate-form novalidate>
         <p class="age-gate__eyebrow">DLC MEMBERS ONLY</p>
-        <h1 id="ageGateTitle">ENTER YOUR<br>MEMBER ID.</h1>
-        <p class="age-gate__copy">Use the active DLC Member ID registered at the lounge. Your bag, exchanges and member benefits follow it.</p>
+        <h1 id="ageGateTitle">LET'S GET<br>YOU IN.</h1>
+        <p class="age-gate__copy">Type the DLC Member ID from the lounge. We'll text a PIN to the number on it, and the whole shelf opens up.</p>
         <label class="age-gate__field">
           <span>DLC MEMBER ID</span>
           <input name="memberId" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="DLC-1234-56" value="${PREFIX}" aria-describedby="ageGateError">
@@ -151,8 +191,10 @@
 
   // What the mascot says on each screen.
   const bubbles = {
+    intro: 'Howzit! Come on in.',
+    membersOnly: 'The good stuff is members only.',
     checking: 'One sec, just checking you in…',
-    age: 'Howzit! Quick check before we go in.',
+    age: 'Quick check before we go in.',
     denied: 'Sorry, this one is for adults only.',
     member: 'Welcome in. Pop your Member ID below.',
     notMember: 'New here? Register first and we will see you inside.',
@@ -203,7 +245,7 @@
   }
 
   function unmount() {
-    document.documentElement.classList.remove('age-gate-active');
+    document.documentElement.classList.remove('age-gate-active', 'age-gate-over-lounge');
     if (!gate) return;
     const leaving = gate;
     gate = null;
@@ -249,6 +291,8 @@
   async function onClick(event) {
     const action = event.target.closest('[data-gate-action]')?.dataset.gateAction;
     if (action === 'no') mount('denied');
+    if (action === 'intro') { mount('age'); return; }
+    if (action === 'lounge') { enterAsVisitor(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     if (action === 'change') { mount('member'); const input = gate.querySelector('input[name="memberId"]'); if (input && pinState.memberId) { input.value = pinState.memberId; onInput(); } return; }
     if (action === 'resend') { requestPin(pinState.memberId, true); return; }
     if (action === 'back') { if (history.length > 1) history.back(); else location.href = 'about:blank'; }
@@ -264,8 +308,9 @@
       const data = await response.json().catch(() => ({}));
       if (data.member) { passed(data.member); unmount(); return; }
       setBusy(false);
+      if (lounge) { enterAsVisitor(); return; }
       write(MEMBER_HINT_KEY, false);
-      mount('member');
+      mount('membersOnly');
     } catch (e) {
       setBusy(false);
       showError('That did not go through. Please try again.');
@@ -369,11 +414,12 @@
       } catch (e) {}
     }
 
-    if (!session?.ageConfirmed) { write(AGE_KEY, false); write(MEMBER_HINT_KEY, false); mount('age'); return; }
+    if (!session?.ageConfirmed) { write(AGE_KEY, false); write(MEMBER_HINT_KEY, false); mount(lounge ? 'intro' : 'age'); return; }
     if (ageOnly) { unmount(); return; }
     if (session.member) { passed(session.member); unmount(); return; }
+    if (lounge) { enterAsVisitor(); return; }
     write(MEMBER_HINT_KEY, false);
-    mount('member');
+    mount('membersOnly');
   }
 
   whenBody(resolveSession);

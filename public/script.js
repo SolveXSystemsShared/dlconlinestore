@@ -8,6 +8,11 @@
   const categories = [...document.querySelectorAll('.category')];
   const cards = [...document.querySelectorAll('.product-card')];
   const productCloudReveal = document.getElementById('productCloudReveal');
+  const loungeSmoke = document.getElementById('loungeSmoke');
+  // Not signed in (age-gate.js, lounge mode): the video plays, then smoke fills
+  // the room and the members-only screen opens. The product table stays hidden.
+  const isVisitor = () => !!window.DLCGate?.visitor;
+  let askedMember = false;
   const loungeLoader = document.getElementById('loungeLoader');
   const loungeLoaderBar = document.getElementById('loungeLoaderBar');
   // Rotating lines while the lounge buffers; stops itself when the loader goes.
@@ -386,7 +391,17 @@
     heroCopy.style.opacity = heroFade.toFixed(3);
     heroCopy.style.transform = `translateY(${(-44 - smoothstep(0.06,Math.max(.3, phases.uiStart - .08),p)*9)}%)`;
 
-    const uiIn = smoothstep(reducedMotion ? 0.30 : phases.uiStart, reducedMotion ? 0.43 : phases.flower + 0.035, p);
+    // Visitors: smoke rises over the end of the camera move and fills the room.
+    const visitor = isVisitor();
+    const smoke = visitor ? smoothstep(reducedMotion ? 0.2 : phases.uiStart - 0.12, reducedMotion ? 0.3 : phases.uiStart + 0.01, p) : 0;
+    if (loungeSmoke) {
+      loungeSmoke.style.opacity = Math.min(1, smoke * 1.4).toFixed(3);
+      loungeSmoke.style.setProperty('--smoke', smoke.toFixed(3));
+    }
+    if (visitor && smoke >= 0.98 && !askedMember) { askedMember = true; window.DLCGate.askMember(); }
+    if (smoke < 0.6) askedMember = false;
+
+    const uiIn = visitor ? 0 : smoothstep(reducedMotion ? 0.30 : phases.uiStart, reducedMotion ? 0.43 : phases.flower + 0.035, p);
     const uiOut = 1 - smoothstep(phases.release, 1, p);
     const uiOpacity = uiIn * uiOut;
     tableUi.style.opacity = uiOpacity.toFixed(3);
