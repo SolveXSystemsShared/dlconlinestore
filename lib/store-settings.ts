@@ -99,7 +99,8 @@ export async function getCollectionPoint(): Promise<CollectionPoint | null> {
   }
   const point: CollectionPoint | null = data
     ? {
-        name: data.name as string,
+        // The public name set with the pin wins over CDASH's staff code.
+        name: pin?.name || (data.name as string),
         // A director's address for the pin wins over CDASH's short address line.
         address: pin?.address || (data.address as string | null)?.trim() || null,
         phone: (data.phone as string | null)?.trim() || null,
@@ -111,7 +112,7 @@ export async function getCollectionPoint(): Promise<CollectionPoint | null> {
   return point
 }
 
-export type CollectionPin = { latitude: number; longitude: number; address: string | null }
+export type CollectionPin = { latitude: number; longitude: number; address: string | null; name: string | null }
 
 /**
  * The map pin a director set for a store, or null. Uber needs coordinates to
@@ -121,7 +122,7 @@ export type CollectionPin = { latitude: number; longitude: number; address: stri
 export async function getCollectionPin(storeId: string): Promise<CollectionPin | null> {
   const { data, error } = await getSupabaseAdmin()
     .from("online_collection_locations")
-    .select("latitude, longitude, address")
+    .select("latitude, longitude, address, display_name")
     .eq("store_id", storeId)
     .maybeSingle()
   if (error) {
@@ -132,7 +133,12 @@ export async function getCollectionPin(storeId: string): Promise<CollectionPin |
   const latitude = Number(data.latitude)
   const longitude = Number(data.longitude)
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null
-  return { latitude, longitude, address: (data.address as string | null)?.trim() || null }
+  return {
+    latitude,
+    longitude,
+    address: (data.address as string | null)?.trim() || null,
+    name: (data.display_name as string | null)?.trim() || null,
+  }
 }
 
 /**
