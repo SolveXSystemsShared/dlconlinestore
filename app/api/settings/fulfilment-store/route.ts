@@ -12,6 +12,9 @@ const input = z.object({
   // Maps link. Empty or missing leaves the saved pin alone.
   pin: z.string().max(500).optional(),
   pinAddress: z.string().max(300).optional(),
+  // The store's name as members see it (bag, exchange page, Uber). Empty falls
+  // back to CDASH's store name; missing leaves the saved name alone.
+  pinName: z.string().max(80).optional(),
 })
 
 /**
@@ -86,13 +89,23 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ error: "Could not save the fulfilment store" }, { status: 500 })
   }
 
-  // A new pin, or only a new address for the pin already saved.
-  const existing = pin ? null : parsed.data.pinAddress !== undefined ? await getCollectionPin(store.id) : null
+  // A new pin, or only a new address or name for the pin already saved.
+  const { pinAddress, pinName } = parsed.data
+  const existing = pin ? null : pinAddress !== undefined || pinName !== undefined ? await getCollectionPin(store.id) : null
   const target = pin ?? existing
+  // The name is stored with the pin, so a store needs its pin first.
+  if (!target && pinName?.trim()) {
+    clearFulfillmentStoreCache()
+    return NextResponse.json({ error: "The fulfilment store was saved. Add its map pin before setting the name members see." }, { status: 400 })
+  }
   if (target) {
+    const row: Record<string, unknown> = { store_id: store.id, latitude: target.latitude, longitude: target.longitude, updated_by: gate.member.memberId }
+    // Fields the request left out keep their saved values.
+    if (pinAddress !== undefined) row.address = pinAddress.trim() || null
+    if (pinName !== undefined) row.display_name = pinName.trim() || null
     const { error: pinError } = await supabase
       .from("online_collection_locations")
-      .upsert({ store_id: store.id, latitude: target.latitude, longitude: target.longitude, address: parsed.data.pinAddress?.trim() || null, updated_by: gate.member.memberId }, { onConflict: "store_id" })
+      .upsert(row, { onConflict: "store_id" })
     if (pinError) {
       console.error("Collection pin update failed", pinError)
       return NextResponse.json({ error: "The fulfilment store was saved, but the map pin could not be. Please try again." }, { status: 500 })
