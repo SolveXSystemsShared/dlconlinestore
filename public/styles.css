@@ -4017,7 +4017,9 @@ body .product-exchange-band__copy a:hover{background:#f2f8ff!important;transform
 .lounge-smoke span:nth-child(5){left:74%;bottom:10vmax;animation-duration:22s}
 .lounge-smoke span:nth-child(6){left:50%;bottom:30vmax;animation-duration:24s}
 @keyframes dlcSmokeDrift{from{margin-left:-3vmax;margin-bottom:0}to{margin-left:3vmax;margin-bottom:2vmax}}
-html.lounge-visitor .table-ui,html.lounge-visitor .direct-products-link,html.lounge-visitor .continue-cue{display:none!important}
+/* Hidden until a member is signed in (age-gate.js adds .lounge-member), so not
+   even the tier cards are on the page before the 18+ check or the sign-in. */
+html:not(.lounge-member) .table-ui,html:not(.lounge-member) .direct-products-link,html:not(.lounge-member) .continue-cue{display:none!important}
 html.reduced-motion .lounge-smoke span{animation:none}
 @media(prefers-reduced-motion:reduce){.lounge-smoke span{animation:none}}
 /* Opened from the lounge: the popup sits on the smoke instead of a blue sky. */

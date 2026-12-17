@@ -41,6 +41,7 @@
     window.DLCGate.member = member;
     window.DLCGate.visitor = false;
     document.documentElement.classList.remove('lounge-visitor');
+    document.documentElement.classList.add('lounge-member');
     write(MEMBER_HINT_KEY, true);
     resolveReady(member);
     window.dispatchEvent(new CustomEvent('dlc:member', { detail: member }));
