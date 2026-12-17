@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 
 type Store = { id: string; name: string }
-type Pin = { latitude: number; longitude: number; address: string | null }
+type Pin = { latitude: number; longitude: number; address: string | null; name: string | null }
 
 /**
  * Director control for online fulfilment.
@@ -24,6 +24,7 @@ export default function FulfilmentSettingsPage() {
   const [savedPin, setSavedPin] = useState<Pin | null>(null)
   const [pin, setPin] = useState("")
   const [pinAddress, setPinAddress] = useState("")
+  const [pinName, setPinName] = useState("")
 
   useEffect(() => {
     fetch("/api/settings/fulfilment-store")
@@ -34,6 +35,7 @@ export default function FulfilmentSettingsPage() {
         setSelected(data.fulfillmentStoreId || "")
         setSavedPin(data.pin || null)
         setPinAddress(data.pin?.address || "")
+        setPinName(data.pin?.name || "")
       })
       .catch(() => setError("Could not load this setting"))
       .finally(() => setLoading(false))
@@ -42,7 +44,7 @@ export default function FulfilmentSettingsPage() {
   async function save() {
     setSaving(true); setMessage(""); setError("")
     try {
-      const response = await fetch("/api/settings/fulfilment-store", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ storeId: selected, pin, pinAddress }) })
+      const response = await fetch("/api/settings/fulfilment-store", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ storeId: selected, pin, pinAddress, pinName }) })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || "Could not save")
       setSavedPin(data.pin || null)
@@ -77,6 +79,11 @@ export default function FulfilmentSettingsPage() {
               <div className="field">
                 <label htmlFor="pinAddress">Address shown in Uber <small>(optional)</small></label>
                 <input id="pinAddress" value={pinAddress} onChange={(event) => setPinAddress(event.target.value)} placeholder="Street, suburb, city" maxLength={300} />
+              </div>
+              <div className="field">
+                <label htmlFor="pinName">Name members see <small>(optional)</small></label>
+                <input id="pinName" value={pinName} onChange={(event) => setPinName(event.target.value)} placeholder={stores.find((store) => store.id === selected)?.name || "Down Low Cannabis"} maxLength={80} />
+                <small>Shown on the bag, the exchange page and as the drop-off name in Uber. Leave it empty to use the store&apos;s name in CDASH.</small>
               </div>
               <p className="notice">Changing this moves the pending queue, the catalogue and new online registrations to the store you pick. It takes effect within a minute.</p>
               <button className="button" onClick={save} disabled={saving || !selected}>{saving ? "Saving…" : "Save"}</button>
