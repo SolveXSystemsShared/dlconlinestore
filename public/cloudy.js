@@ -27,13 +27,13 @@
     {
       id: 'how', label: 'How does an exchange work?',
       words: 'exchange order bag checkout start place request settle pay card process steps',
-      text: ['Add what you want to your bag, then settle by card. Once it is settled, the team prepares it and we let you know when it is ready.', 'Collect it at the lounge and bring your ID.'],
+      text: ['Add what you want to your bag, then settle by card. As soon as your settlement is approved, order your Uber to the lounge and type your member ID in the note to the driver.', 'The team packs your exchange and checks your member ID at hand-over.'],
       links: [['Open my bag', '/bag']],
     },
     {
       id: 'collect', label: 'Where do I collect?',
       words: 'collect collection pickup pick lounge address where deliver delivery uber ready bring id',
-      text: ['Online exchanges are collection only, and we do not deliver. When we let you know your exchange is ready, book your own Uber to the lounge and collect it there.', 'Bring your ID.'],
+      text: ['Online exchanges are collection only, and we do not deliver. As soon as your card settlement is approved, order your Uber to the lounge and type your member ID in the note to the driver.', 'The team checks that member ID before handing over, to you or your driver. Collecting in person? Bring your ID.'],
       run: 'collectionPoint',
     },
     {

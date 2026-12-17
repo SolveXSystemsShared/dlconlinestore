@@ -233,27 +233,6 @@
     });
   }
 
-  // Specials with something from this shelf in them, each shown as its
-  // products together on one cloud. Read-only: they are rung up at the counter.
-  function paintSpecials(products) {
-    const section = document.getElementById('shelfSpecials');
-    S.specials().then(list => {
-      const here = S.specialsOn(list, category, category === 'wellness' ? '' : tier, grade)
-        .sort((a, b) => (b.kind === 'bundle') - (a.kind === 'bundle'));
-      if (!here.length) return;
-      const where = isAll ? 'at the lounge' : category === 'more' && !tier ? 'on these shelves' : category === 'more' ? `with ${tierName.toLowerCase()}` : tier ? `with ${tierName.toLowerCase()} ${categoryName.toLowerCase()}` : `with ${categoryName.toLowerCase()}`;
-      setText('shelfSpecialsTitle', `Specials ${where}`);
-      document.getElementById('shelfSpecialsTrack').innerHTML = here.map(sp => {
-        const amount = sp.credits != null ? S.price(sp.credits) : sp.percentOff != null ? `${sp.percentOff}% off` : '';
-        const tags = [sp.kind === 'bundle' ? 'BUNDLE' : 'SPECIAL', sp.cashOnly ? 'SETTLE IN CASH' : null].filter(Boolean)
-          .map((t, i) => `<span class="special-card__tag${i ? ' special-card__tag--cash' : ''}">${t}</span>`).join('');
-        const items = S.specialItems(sp);
-        return `<a class="special-card" href="specials.html#special-${encodeURIComponent(sp.id)}">${S.bundleArt(sp, products)}<div class="special-card__meta"><div class="special-card__tags">${tags}</div><h3>${escapeHtml(sp.name)}</h3>${amount ? `<strong>${escapeHtml(amount)}</strong>` : ''}<p>${escapeHtml(items)}</p></div></a>`;
-      }).join('');
-      section.hidden = false;
-    }).catch(() => {});
-  }
-
   function restoreScroll() {
     try {
       const saved = JSON.parse(sessionStorage.getItem(COLLECTION_STATE_KEY) || 'null');
@@ -319,7 +298,6 @@
     }
 
     const shelfItems = inCategory.filter(p => (isAll || category === 'wellness' || !tier || S.classify(p).tier === tier) && (!grade || S.infusedTier(p) === grade));
-    paintSpecials(products);
     sessionStorage.setItem(COLLECTION_STATE_KEY, JSON.stringify({ url: location.href, scrollY: 0, category, tier }));
 
     // Strain type and sort are applied here, without a reload, and kept in

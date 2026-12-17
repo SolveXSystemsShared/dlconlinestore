@@ -132,6 +132,21 @@ html:has(.sf), body:has(.sf) { background: #fff; }
 .sf-note strong { color: var(--sf-ink); }
 .sf-note a { color: var(--sf-blue); font-weight: 900; text-decoration: underline; text-underline-offset: 3px; }
 .sf-note--ok { background: #eff7ed; border-left-color: var(--sf-good); }
+/* The collection-only notice: big enough that nobody expects a delivery. */
+.sf-callout { margin: 0 0 18px; padding: 18px 20px; background: var(--sf-tint); border: 1px solid #cfd4ff; border-left: 5px solid var(--sf-blue); color: #3d4452; font-size: 15px; line-height: 1.55; }
+.sf-callout > strong { display: block; margin-bottom: 8px; color: var(--sf-ink); font-size: 19px; font-weight: 950; letter-spacing: -.02em; text-transform: uppercase; }
+.sf-callout p { margin: 0 0 8px; }
+.sf-callout p:last-child { margin-bottom: 0; }
+.sf-callout b { color: var(--sf-ink); font-weight: 950; white-space: nowrap; }
+/* After approval: the member ID to type into Uber, and the button to order it. */
+.sf-approved { margin: 0 0 20px; padding: 20px; background: #f3faf1; border: 1px solid #cfe3ca; border-left: 5px solid var(--sf-good); }
+.sf-approved > small { display: block; font-size: 9px; font-weight: 950; letter-spacing: 1.3px; color: var(--sf-good); margin-bottom: 8px; }
+.sf-approved > p { margin: 0 0 14px; font-size: 15px; line-height: 1.55; color: #3d4452; }
+.sf-memberid { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin: 0 0 14px; padding: 14px 16px; background: #fff; border: 1px dashed var(--sf-good); }
+.sf-memberid span { font-size: 9px; font-weight: 950; letter-spacing: 1.3px; color: var(--sf-muted); }
+.sf-memberid strong { font-size: clamp(24px, 6vw, 32px); font-weight: 950; letter-spacing: .02em; color: var(--sf-ink); font-variant-numeric: tabular-nums; }
+.sf-memberid button { margin-left: auto; }
+.sf-approved .sf-fineprint { margin: 14px 0 0; }
 .sf-error { margin: 0 0 16px; padding: 14px 15px; background: #fff5f4; border-left: 3px solid var(--sf-bad); color: var(--sf-bad); font-size: 12px; font-weight: 700; line-height: 1.55; }
 .sf-empty { border: 1px dashed #d4d8e0; padding: 48px 24px; text-align: center; color: var(--sf-muted); font-size: 10px; font-weight: 950; letter-spacing: 1.3px; text-transform: uppercase; line-height: 1.8; }
 .sf-empty strong { display: block; color: var(--sf-ink); font-size: clamp(22px, 3vw, 34px); letter-spacing: -.04em; line-height: 1; margin-bottom: 12px; }

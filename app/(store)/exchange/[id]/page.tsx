@@ -8,6 +8,7 @@ import { CollectionPointCard } from "@/components/collection-point"
 import { SettlePanel } from "@/components/settle-panel"
 import { LiveRefresh } from "@/components/live-refresh"
 import { SettledCelebration } from "@/components/settled-celebration"
+import { OrderUberCard } from "@/components/order-uber"
 import { getCollectionPoint } from "@/lib/store-settings"
 import { UNSETTLED_REASON, maybeRunSettlementSweep } from "@/lib/settlement-sweep"
 import { after } from "next/server"
@@ -61,11 +62,11 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
     : collected
       ? { kicker: "COLLECTED", title: <>All<br />yours.</>, sub: `Thanks, ${order.member_name}. Your exchange has been handed over. Enjoy, and thank you for being a member.` }
       : ready
-        ? { kicker: "READY TO COLLECT", title: <>Ready to<br />collect.</>, sub: `Your exchange is waiting for you at the lounge. Book your Uber, quote ${order.order_number} and bring your ID.` }
+        ? { kicker: "READY FOR COLLECTION", title: <>Packed and<br />waiting.</>, sub: `Your exchange is packed and waiting at the lounge. If your Uber is not on its way yet, order it now and type member ID ${access.memberId} in the note to the driver.` }
         : preparing
-          ? { kicker: "BEING PREPARED", title: <>Getting it<br />ready.</>, sub: `The DLC team is preparing your exchange now. We let you know the moment it is ready to collect.` }
+          ? { kicker: "BEING PACKED", title: <>Packing it<br />now.</>, sub: `The DLC team is packing your exchange. Order your Uber to the lounge now and type member ID ${access.memberId} in the note to the driver.` }
           : settled
-            ? { kicker: `SETTLED · ${when(order.paid_at || order.created_at)}`, title: <>We have<br />your request.</>, sub: `Thanks, ${order.member_name}. Your exchange is settled and with the DLC team. We let you know when they start preparing it.` }
+            ? { kicker: `APPROVED · ${when(order.paid_at || order.created_at)}`, title: <>Approved.<br />Order your Uber.</>, sub: `Thanks, ${order.member_name}. Your card settlement is approved and your exchange is with the DLC team. Order your Uber to the lounge now and type your member ID in the note to the driver.` }
       : { kicker: `EXCHANGE REQUEST · ${exchangeStatus(status).toUpperCase()}`, title: <>Request<br />closed.</>, sub: returned ? "We could not complete this exchange, so your card settlement has been returned to your card. It can take a few working days to show. Please send a new request." : timedOut ? "This exchange request was not settled within 2 hours, so it was closed and nothing was settled. Your items are not held for you. Send a new request from your bag whenever you are ready." : "This exchange request was closed. Send a new request from your bag whenever you are ready." }
 
   return (
@@ -87,13 +88,14 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
         <div className="sf-body sf-confirm">
           <section className="sf-panel" aria-labelledby="nextTitle">
             <div className="sf-panel-head"><h2 id="nextTitle">{awaiting ? "Settle by card" : "What happens next"}</h2></div>
+            {settled && !collected && <OrderUberCard memberId={access.memberId} point={collectionPoint} packed={ready} />}
             {awaiting && <div style={{ marginBottom: 20 }}><SettlePanel orderId={order.id} amountDue={total > 0 ? total : null} returnedReference={reference || null} /></div>}
             <div className="sf-steps">
               {[
                 ["Settled by card", "Settled online through Paystack. Nothing is settled at hand-over."],
-                ["Being prepared", "The DLC team gets your request ready. We let you know when they start."],
-                ["Ready to collect", "We let you know when it is ready. Online requests are collection only, so book your own Uber to the lounge."],
-                ["Hand-over", `Quote exchange ${order.order_number} and bring your ID.`],
+                ["Order your Uber", "Straight after approval. Type your member ID in the note to the driver. We do not deliver."],
+                ["Packed", "The DLC team packs your exchange and marks it ready for collection."],
+                ["Hand-over", "The team checks your member ID, then hands your exchange to you or your Uber driver."],
               ].map(([title, detail], index) => <div key={title} className={stage > index ? "is-done" : undefined}><b>{stage > index ? "✓" : `0${index + 1}`}</b><p style={{ margin: 0 }}><strong>{title}</strong><span>{detail}</span></p></div>)}
             </div>
             <div style={{ marginTop: 16 }}><CollectionPointCard point={collectionPoint} /></div>
