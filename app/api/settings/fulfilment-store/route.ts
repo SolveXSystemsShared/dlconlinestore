@@ -4,9 +4,15 @@ import { readJsonBody } from "@/lib/request-body"
 import { getSupabaseAdmin } from "@/lib/supabase-admin"
 import { getMemberAccess } from "@/lib/member-access"
 import { findOpenStaff } from "@/lib/members"
-import { clearFulfillmentStoreCache, getFulfillmentStoreId } from "@/lib/store-settings"
+import { clearFulfillmentStoreCache, getCollectionPin, getFulfillmentStoreId, parsePin } from "@/lib/store-settings"
 
-const input = z.object({ storeId: z.string().min(1).max(64) })
+const input = z.object({
+  storeId: z.string().min(1).max(64),
+  // The collection map pin as Google Maps copies it ("-25.99, 28.12") or a
+  // Maps link. Empty or missing leaves the saved pin alone.
+  pin: z.string().max(500).optional(),
+  pinAddress: z.string().max(300).optional(),
+})
 
 /**
  * Which store fulfils online orders — read and changed by directors.
@@ -50,7 +56,9 @@ export async function GET() {
     console.error("Store list error", error)
     return NextResponse.json({ error: "Could not load stores" }, { status: 500 })
   }
-  return NextResponse.json({ fulfillmentStoreId: await getFulfillmentStoreId(), stores: stores || [] })
+  const fulfillmentStoreId = await getFulfillmentStoreId()
+  const pin = fulfillmentStoreId ? await getCollectionPin(fulfillmentStoreId) : null
+  return NextResponse.json({ fulfillmentStoreId, stores: stores || [], pin })
 }
 
 export async function PUT(request: NextRequest) {
@@ -65,6 +73,11 @@ export async function PUT(request: NextRequest) {
   const { data: store } = await supabase.from("stores").select("id, name").eq("id", parsed.data.storeId).maybeSingle()
   if (!store) return NextResponse.json({ error: "That store does not exist" }, { status: 404 })
 
+  // Checked before anything is saved, so a mistyped pin changes nothing.
+  const pinText = parsed.data.pin?.trim() || ""
+  const pin = pinText ? parsePin(pinText) : null
+  if (pinText && !pin) return NextResponse.json({ error: "That map pin could not be read. In Google Maps, right-click the store, click the numbers at the top to copy them, and paste them here." }, { status: 400 })
+
   const { error } = await supabase
     .from("online_store_settings")
     .upsert({ id: true, fulfillment_store_id: store.id, updated_by: gate.member.memberId }, { onConflict: "id" })
@@ -73,8 +86,21 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json({ error: "Could not save the fulfilment store" }, { status: 500 })
   }
 
+  // A new pin, or only a new address for the pin already saved.
+  const existing = pin ? null : parsed.data.pinAddress !== undefined ? await getCollectionPin(store.id) : null
+  const target = pin ?? existing
+  if (target) {
+    const { error: pinError } = await supabase
+      .from("online_collection_locations")
+      .upsert({ store_id: store.id, latitude: target.latitude, longitude: target.longitude, address: parsed.data.pinAddress?.trim() || null, updated_by: gate.member.memberId }, { onConflict: "store_id" })
+    if (pinError) {
+      console.error("Collection pin update failed", pinError)
+      return NextResponse.json({ error: "The fulfilment store was saved, but the map pin could not be. Please try again." }, { status: 500 })
+    }
+  }
+
   // The setting is cached for half a minute; a director who just changed it
   // should see the new answer immediately, not eventually.
   clearFulfillmentStoreCache()
-  return NextResponse.json({ fulfillmentStoreId: store.id, storeName: store.name })
+  return NextResponse.json({ fulfillmentStoreId: store.id, storeName: store.name, pin: await getCollectionPin(store.id) })
 }

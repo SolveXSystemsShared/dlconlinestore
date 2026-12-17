@@ -87,15 +87,66 @@ export async function getCollectionPoint(): Promise<CollectionPoint | null> {
   // Same half-minute life as the setting: the bag and every exchange request
   // ask for it, and a store's address changes even less often.
   if (collectionCache?.storeId === storeId && Date.now() - collectionCache.readAt < SETTINGS_TTL_MS) return collectionCache.point
-  const { data, error } = await getSupabaseAdmin().from("stores").select("name, address, phone").eq("id", storeId).maybeSingle()
+  const supabase = getSupabaseAdmin()
+  const [{ data, error }, pin] = await Promise.all([
+    supabase.from("stores").select("name, address, phone").eq("id", storeId).maybeSingle(),
+    getCollectionPin(storeId),
+  ])
   if (error) {
     // Not cached, so the next request tries again.
     console.error("Collection point could not be read", error)
     return null
   }
-  const point = data ? { name: data.name as string, address: (data.address as string | null)?.trim() || null, phone: (data.phone as string | null)?.trim() || null } : null
+  const point: CollectionPoint | null = data
+    ? {
+        name: data.name as string,
+        // A director's address for the pin wins over CDASH's short address line.
+        address: pin?.address || (data.address as string | null)?.trim() || null,
+        phone: (data.phone as string | null)?.trim() || null,
+        latitude: pin?.latitude ?? null,
+        longitude: pin?.longitude ?? null,
+      }
+    : null
   collectionCache = { storeId, point, readAt: Date.now() }
   return point
+}
+
+export type CollectionPin = { latitude: number; longitude: number; address: string | null }
+
+/**
+ * The map pin a director set for a store, or null. Uber needs coordinates to
+ * set a drop-off; an address alone opens it with an empty destination. A
+ * missing table or row is not an error worth failing a page over.
+ */
+export async function getCollectionPin(storeId: string): Promise<CollectionPin | null> {
+  const { data, error } = await getSupabaseAdmin()
+    .from("online_collection_locations")
+    .select("latitude, longitude, address")
+    .eq("store_id", storeId)
+    .maybeSingle()
+  if (error) {
+    console.error("Collection pin could not be read", error.message)
+    return null
+  }
+  if (!data) return null
+  const latitude = Number(data.latitude)
+  const longitude = Number(data.longitude)
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null
+  return { latitude, longitude, address: (data.address as string | null)?.trim() || null }
+}
+
+/**
+ * Reads "lat, lng" as Google Maps copies it (right-click the pin, click the
+ * numbers), or a Google Maps link with @lat,lng or ?q=lat,lng in it.
+ */
+export function parsePin(text: string): { latitude: number; longitude: number } | null {
+  const match = text.match(/(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)/)
+  if (!match) return null
+  const latitude = Number(match[1])
+  const longitude = Number(match[2])
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null
+  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null
+  return { latitude, longitude }
 }
 
 /** One line for the exchange record, so staff see at a glance how it leaves the store. */
