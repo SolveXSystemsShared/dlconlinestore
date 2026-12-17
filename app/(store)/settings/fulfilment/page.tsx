@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 
 type Store = { id: string; name: string }
+type Pin = { latitude: number; longitude: number; address: string | null }
 
 /**
  * Director control for online fulfilment.
@@ -20,6 +21,9 @@ export default function FulfilmentSettingsPage() {
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [savedPin, setSavedPin] = useState<Pin | null>(null)
+  const [pin, setPin] = useState("")
+  const [pinAddress, setPinAddress] = useState("")
 
   useEffect(() => {
     fetch("/api/settings/fulfilment-store")
@@ -28,6 +32,8 @@ export default function FulfilmentSettingsPage() {
         if (!ok) return setError(data.error || "Could not load this setting")
         setStores(data.stores as Store[])
         setSelected(data.fulfillmentStoreId || "")
+        setSavedPin(data.pin || null)
+        setPinAddress(data.pin?.address || "")
       })
       .catch(() => setError("Could not load this setting"))
       .finally(() => setLoading(false))
@@ -36,10 +42,12 @@ export default function FulfilmentSettingsPage() {
   async function save() {
     setSaving(true); setMessage(""); setError("")
     try {
-      const response = await fetch("/api/settings/fulfilment-store", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ storeId: selected }) })
+      const response = await fetch("/api/settings/fulfilment-store", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ storeId: selected, pin, pinAddress }) })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || "Could not save")
-      setMessage(`Online orders now go to ${data.storeName}.`)
+      setSavedPin(data.pin || null)
+      setPin("")
+      setMessage(data.pin ? `Online orders now go to ${data.storeName}, and Uber drops members at its map pin.` : `Online orders now go to ${data.storeName}. Add its map pin so Uber can find it.`)
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Could not save")
     } finally { setSaving(false) }
@@ -60,6 +68,15 @@ export default function FulfilmentSettingsPage() {
                   <option value="">Choose a store…</option>
                   {stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}
                 </select>
+              </div>
+              <div className="field">
+                <label htmlFor="pin">Map pin for Uber</label>
+                <input id="pin" value={pin} onChange={(event) => setPin(event.target.value)} placeholder={savedPin ? `${savedPin.latitude}, ${savedPin.longitude}` : "-25.99, 28.12"} inputMode="decimal" autoComplete="off" />
+                <small>{savedPin ? "Saved. Paste a new pin only to change it." : "Not set. Members' Uber opens with no destination until it is."} In Google Maps, right-click the store&apos;s entrance, click the numbers at the top to copy them, and paste them here.</small>
+              </div>
+              <div className="field">
+                <label htmlFor="pinAddress">Address shown in Uber <small>(optional)</small></label>
+                <input id="pinAddress" value={pinAddress} onChange={(event) => setPinAddress(event.target.value)} placeholder="Street, suburb, city" maxLength={300} />
               </div>
               <p className="notice">Changing this moves the pending queue, the catalogue and new online registrations to the store you pick. It takes effect within a minute.</p>
               <button className="button" onClick={save} disabled={saving || !selected}>{saving ? "Saving…" : "Save"}</button>

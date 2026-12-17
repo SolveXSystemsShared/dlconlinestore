@@ -20,7 +20,8 @@ export type CatalogProduct = {
 export type CartLine = CatalogProduct & { quantity: number }
 
 /** The store online exchange requests are collected from (CDASH `stores`). */
-export type CollectionPoint = { name: string; address: string | null; phone: string | null }
+/** Where members collect. latitude/longitude are the director-set map pin; without them Uber cannot set the drop-off. */
+export type CollectionPoint = { name: string; address: string | null; phone: string | null; latitude: number | null; longitude: number | null }
 
 /**
  * The member's own details.
