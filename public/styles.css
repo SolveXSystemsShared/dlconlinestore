@@ -4003,3 +4003,29 @@ body .product-exchange-band__copy a:hover{background:#f2f8ff!important;transform
   .special-card .bundle-art{height:190px}
 }
 .li-card.is-linked{border-color:var(--dlc-sky,#41a8fc);box-shadow:0 0 0 3px rgba(65,168,252,.28),0 18px 44px rgba(6,33,61,.07)}
+
+/* Lounge, before sign-in: smoke fills the room, then the members-only screen.
+   --smoke (0..1) is set by script.js as the visitor scrolls. */
+.lounge-smoke{position:absolute;inset:0;z-index:12;opacity:0;pointer-events:none;overflow:hidden;transition:opacity .6s ease;
+  background:radial-gradient(120% 90% at 50% 100%,rgba(226,233,240,calc(var(--smoke,0) * .96)) 0%,rgba(205,214,224,calc(var(--smoke,0) * .9)) 55%,rgba(170,182,196,calc(var(--smoke,0) * .82)) 100%)}
+.lounge-smoke span{position:absolute;border-radius:50%;background:radial-gradient(circle,rgba(245,248,251,.92) 0%,rgba(230,236,242,.55) 42%,rgba(230,236,242,0) 70%);filter:blur(18px);
+  width:70vmax;height:52vmax;transform:translate(-50%,calc((1 - var(--smoke,0)) * 55vh)) scale(calc(.45 + var(--smoke,0) * .95));animation:dlcSmokeDrift 14s ease-in-out infinite alternate}
+.lounge-smoke span:nth-child(1){left:12%;bottom:-24vmax}
+.lounge-smoke span:nth-child(2){left:52%;bottom:-30vmax;animation-duration:18s}
+.lounge-smoke span:nth-child(3){left:88%;bottom:-22vmax;animation-duration:16s}
+.lounge-smoke span:nth-child(4){left:30%;bottom:6vmax;animation-duration:20s}
+.lounge-smoke span:nth-child(5){left:74%;bottom:10vmax;animation-duration:22s}
+.lounge-smoke span:nth-child(6){left:50%;bottom:30vmax;animation-duration:24s}
+@keyframes dlcSmokeDrift{from{margin-left:-3vmax;margin-bottom:0}to{margin-left:3vmax;margin-bottom:2vmax}}
+html.lounge-visitor .table-ui,html.lounge-visitor .direct-products-link,html.lounge-visitor .continue-cue{display:none!important}
+html.reduced-motion .lounge-smoke span{animation:none}
+@media(prefers-reduced-motion:reduce){.lounge-smoke span{animation:none}}
+/* Opened from the lounge: the popup sits on the smoke instead of a blue sky. */
+.age-gate.age-gate--smoke{background:rgba(206,216,228,.28);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.age-gate.age-gate--smoke .age-gate__sky{display:none}
+/* Lock only the page, not body: a scroll-locked body would take the sticky
+   lounge (and its smoke) off screen behind the popup. */
+html.age-gate-active.age-gate-over-lounge body{overflow:visible!important}
+/* The mascot artwork has a sky-blue backdrop, so on the smoke the card stands alone. */
+.age-gate.age-gate--smoke .age-gate__mascot{display:none}
+.age-gate.age-gate--smoke .age-gate__stage{grid-template-columns:minmax(0,480px);justify-content:center}
