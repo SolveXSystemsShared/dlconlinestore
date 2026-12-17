@@ -139,7 +139,7 @@ export function AccessGate({ children }: { children: React.ReactNode }) {
     checking: "One sec, just checking you in…",
     age: "Howzit! Quick check before we go in.",
     blocked: "Sorry, this one is for adults only.",
-    member: "Welcome in. Pop your Member ID below.",
+    member: "The good stuff is members only.",
     "not-member": "New here? Register first and we will see you inside.",
     pin: "Nearly there. Check your SMS for the PIN.",
     allowed: "",
@@ -176,9 +176,9 @@ export function AccessGate({ children }: { children: React.ReactNode }) {
           <p className="sfgate__copy">This website is restricted to adults aged 18 and older.</p>
         </>}
         {state === "member" && <form onSubmit={requestPin}>
-          <p className="sfgate__eyebrow">DLC MEMBERS ONLY</p>
-          <h1 id="sfgateTitle">Enter your<br />Member ID.</h1>
-          <p className="sfgate__copy">Use the active DLC Member ID registered at the lounge. Your bag, exchanges and member benefits follow it.</p>
+          <p className="sfgate__eyebrow">ONLY AVAILABLE TO MEMBERS</p>
+          <h1 id="sfgateTitle">Lots to<br />uncover.</h1>
+          <p className="sfgate__copy">Every strain, preroll and wellness product is waiting on the other side. Type the DLC Member ID from the lounge and we&apos;ll text a PIN to the number on it.</p>
           <label className="sfgate__field">
             <span>DLC MEMBER ID</span>
             <input id="gate-member-id" autoFocus inputMode="numeric" autoComplete="off" spellCheck={false} value={memberId} onChange={(event) => setMemberId(formatMemberId(event.target.value))} onKeyDown={keepPrefix} onFocus={caretToEnd} onClick={caretToEnd} placeholder="DLC-1234-56" aria-describedby={error ? "sfgateError" : undefined} required />

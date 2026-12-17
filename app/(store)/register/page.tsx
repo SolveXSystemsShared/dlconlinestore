@@ -310,7 +310,7 @@ export default function RegisterPage() {
 
           {serverError && <p className="sfreg__banner" role="alert">{serverError}{alreadyRegistered && <> <a href="/index.html?home=1">Sign in with your Member ID</a></>}</p>}
           <button className="sfgate__btn sfgate__btn--yes sfreg__submit" type="submit">REVIEW MY DETAILS <span aria-hidden="true">→</span></button>
-          <p className="sfgate__legal">Already a member? <a href="/">Enter your Member ID</a> · <a href="/privacy.html">Privacy Policy</a></p>
+          <p className="sfgate__legal">Already a member? <a href="/account">Sign in with your Member ID</a> · <a href="/privacy.html">Privacy Policy</a></p>
         </form>
       </div>
     </main>
