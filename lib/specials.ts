@@ -42,6 +42,8 @@ export async function getSpecials(): Promise<Special[]> {
     .from("specials")
     .select("id, name, description, special_type, price, pricing_mode, discount_percent, store_id, updated_at, special_items(product_type, grade, strain_name, quantity, discount_percent)")
     .eq("is_active", true)
+    // Only the till's list. Online specials have their own (lib/online-specials.ts).
+    .eq("channel", "in_store")
     .order("updated_at", { ascending: false })
   query = storeId ? query.or(`store_id.is.null,store_id.eq.${storeId}`) : query.is("store_id", null)
   const { data, error } = await query

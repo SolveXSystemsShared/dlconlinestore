@@ -59,7 +59,7 @@ export function StoreHeader({ bagCount, current }: { bagCount?: number; current?
     if (bagCount !== undefined) return
     fetch("/api/cart")
       .then((response) => response.ok ? response.json() : null)
-      .then((data) => data && setFetched((data.lines as Array<{ quantity: number }>).reduce((sum, line) => sum + line.quantity, 0)))
+      .then((data) => data && setFetched((data.lines as Array<{ quantity: number }>).reduce((sum, line) => sum + line.quantity, 0) + (data.specials?.length ?? 0)))
       .catch(() => {})
   }, [bagCount])
 
@@ -77,6 +77,7 @@ export function StoreHeader({ bagCount, current }: { bagCount?: number; current?
       <a className="nav-drop__top" href="/strains.html">BROWSE</a>
       <div className="nav-drop__menu">
         <a href="/strains.html">ALL PRODUCTS</a>
+        <a href="/online-specials.html">ONLINE SPECIALS</a>
         <a href="/strains.html?category=flower">FLOWER</a>
         <a href="/strains.html?category=prerolls">PREROLLS</a>
         {shelves.map(({ slug, label }) => <a key={slug} href={`/strains.html?category=more&tier=${encodeURIComponent(slug)}`}>{label.toUpperCase()}</a>)}
