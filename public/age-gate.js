@@ -248,6 +248,8 @@
   function unmount() {
     document.documentElement.classList.remove('age-gate-active', 'age-gate-over-lounge');
     if (!gate) return;
+    // The lounge starts its video once the gate is out of the way (script.js).
+    window.dispatchEvent(new CustomEvent('dlc:gate-closed'));
     const leaving = gate;
     gate = null;
     leaving.classList.add('is-leaving');

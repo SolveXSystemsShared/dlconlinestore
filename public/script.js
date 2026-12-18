@@ -195,6 +195,39 @@
     window.setTimeout(() => window.location.assign(href), 680);
   }
 
+  const returningToSpot = sessionStorage.getItem(RETURN_KEY) === '1';
+  let walked = false;
+  let walkFrame = null;
+  const WALK_STOPPERS = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+  function stopWalk(){
+    if (walkFrame) cancelAnimationFrame(walkFrame);
+    walkFrame = null;
+    WALK_STOPPERS.forEach(type => window.removeEventListener(type, stopWalk, true));
+  }
+  function walkIn(){
+    if (walked || returningToSpot || reducedMotion || liteVideo || !durationReady) return;
+    if (document.documentElement.classList.contains('age-gate-active')) return;
+    if (window.scrollY > 40) return;
+    walked = true;
+    const scrollable = experience.offsetHeight - window.innerHeight;
+    const start = window.scrollY;
+    const end = experience.offsetTop + scrollable * Math.max(0, getScrollPhases().videoEnd - 0.03);
+    if (end <= start + 10) return;
+    // About as long as the clip itself, so it plays at its natural pace.
+    const duration = Math.max(4000, getScrubEnd() * 1000);
+    const began = performance.now();
+    const ease = k => (k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
+    const step = now => {
+      const k = Math.min(1, (now - began) / duration);
+      // Instant steps: the page's smooth scrolling would animate each one and lag behind.
+      window.scrollTo({ top: start + (end - start) * ease(k), behavior: 'instant' });
+      if (k < 1 && walkFrame !== null) walkFrame = requestAnimationFrame(step);
+      else stopWalk();
+    };
+    WALK_STOPPERS.forEach(type => window.addEventListener(type, stopWalk, { capture: true, passive: true }));
+    walkFrame = requestAnimationFrame(step);
+  }
+
   function applyResponsiveVideoSource(force = false){
     const nextProfile = getVideoProfileName();
     if (!force && nextProfile === activeVideoProfile) return;
@@ -229,6 +262,7 @@
       try { video.currentTime = Math.max(0.01, currentTime); } catch(e) {}
       video.removeEventListener('loadedmetadata', restore);
       updateLoungeLoader();
+      setTimeout(() => walkIn(), 600);
     };
     video.addEventListener('loadedmetadata', restore);
   }
@@ -393,7 +427,8 @@
 
     // Visitors: smoke rises over the end of the camera move and fills the room.
     const visitor = isVisitor();
-    const smoke = visitor ? smoothstep(reducedMotion ? 0.2 : phases.uiStart - 0.12, reducedMotion ? 0.3 : phases.uiStart + 0.01, p) : 0;
+    // It starts once the camera move has finished, so the walk-in plays clear.
+    const smoke = visitor ? smoothstep(reducedMotion ? 0.2 : phases.videoEnd - 0.02, reducedMotion ? 0.3 : phases.videoEnd + 0.09, p) : 0;
     if (loungeSmoke) {
       loungeSmoke.style.opacity = Math.min(1, smoke * 1.4).toFixed(3);
       loungeSmoke.style.setProperty('--smoke', smoke.toFixed(3));
@@ -735,6 +770,14 @@
     }, 180);
   }
   window.addEventListener('resize', scheduleResponsiveVideoCheck, {passive:true});
+
+  // "The video plays first." Once someone is in the lounge (the gate closed and
+  // the video can be shown), the page walks itself through the camera move, so
+  // the video plays without anyone having to scroll. It stops just before the
+  // end; from there the visitor scrolls on (into the smoke, or for a member, to
+  // the table). Any scroll, touch, click or key hands control straight back.
+  // Once per visit to the page, never on a return to a saved spot further down.
+  window.addEventListener('dlc:gate-closed', () => setTimeout(walkIn, 500));
   window.addEventListener('orientationchange', scheduleResponsiveVideoCheck);
 
   // Safari/Chrome may restore the lounge from the back-forward cache. Remove
