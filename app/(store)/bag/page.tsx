@@ -11,12 +11,16 @@ import { SkeletonPage } from "@/components/skeleton"
 import { LoadingLine, SlowNotice, useSlowFlag } from "@/components/slow-notice"
 import { CollectionPointCard } from "@/components/collection-point"
 import type { CatalogProduct, CheckoutQuote, CollectionPoint } from "@/lib/types"
+import type { BagSpecial } from "@/lib/bag-specials"
 
 type CheckoutItem = Pick<CatalogProduct, "id" | "slug" | "name" | "productType" | "grade" | "price" | "availableQuantity" | "imageUrl"> & { quantity: number }
 
 function CheckoutForm() {
   const router = useRouter()
   const [cart, setCart] = useState<CheckoutItem[]>([])
+  // Online specials (lib/bag-specials.ts), each one item with the member's picks.
+  const [specials, setSpecials] = useState<BagSpecial[]>([])
+  const bagEmpty = !cart.length && !specials.length
   const [collectionPoint, setCollectionPoint] = useState<CollectionPoint | null>(null)
   const [member, setMember] = useState<{ memberId: string; name: string } | null>(null)
   const [phone, setPhone] = useState("")
@@ -28,7 +32,7 @@ function CheckoutForm() {
   const sending = useRef(false)
   const [pricedQuote, setQuote] = useState<CheckoutQuote | null>(null)
   // An empty bag has nothing to settle, whatever the last quote said.
-  const quote = cart.length ? pricedQuote : null
+  const quote = !bagEmpty ? pricedQuote : null
   const [quoteError, setQuoteError] = useState("")
   const [loaded, setLoaded] = useState(false)
   const [accepted, setAccepted] = useState(false)
@@ -41,6 +45,7 @@ function CheckoutForm() {
       .then((data) => {
         if (!data) return
         setCart(data.lines as CheckoutItem[])
+        setSpecials((data.specials || []) as BagSpecial[])
         if (data.removed) setMessage(`${data.removed} item${data.removed === 1 ? " is" : "s are"} no longer available and ${data.removed === 1 ? "was" : "were"} removed from your bag.`)
       })
       .catch(() => setMessage("Your bag could not be loaded. Please return to the store."))
@@ -85,20 +90,20 @@ function CheckoutForm() {
   // the total and never was: under §7 the membership discount, the card-XOR-cash
   // split and the 20% DLC Credit cap all land server-side, and only CDASH knows
   // this member's tier. What is owed comes from /api/checkout/quote.
-  const gross = useMemo(() => cart.reduce((sum, item) => sum + item.price * item.quantity, 0), [cart])
+  const gross = useMemo(() => cart.reduce((sum, item) => sum + item.price * item.quantity, 0) + specials.reduce((sum, special) => sum + special.value, 0), [cart, specials])
 
   // Re-price whenever the basket changes. The basket is sent by product id and
   // quantity only — prices come from our catalogue on the server, so nothing the
   // browser says can move a total. No DLC Credits: an online exchange settles
   // by card at the card rate, with no redemption (CDASH settles it that way).
   useEffect(() => {
-    if (!cart.length) return
+    if (!cart.length && !specials.length) return
     let cancelled = false
     const timer = setTimeout(() => {
       fetch("/api/checkout/quote", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ items: cart.map((item) => ({ productId: item.id, quantity: item.quantity })) }),
+        body: JSON.stringify({ items: cart.map((item) => ({ productId: item.id, quantity: item.quantity })), specials: specials.map((special) => special.request) }),
       })
         .then(async (response) => ({ ok: response.ok, data: await response.json() }))
         .then(({ ok, data }) => {
@@ -110,7 +115,7 @@ function CheckoutForm() {
         .catch(() => { if (!cancelled) setQuoteError("We could not work out the credits for your bag just now.") })
     }, 250)
     return () => { cancelled = true; clearTimeout(timer) }
-  }, [cart])
+  }, [cart, specials])
 
   const updateQuantity = (id: string, quantity: number) => {
     const item = cart.find((line) => line.id === id)
@@ -127,14 +132,19 @@ function CheckoutForm() {
     fetch("/api/cart", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ productId: id, quantity: 0 }) }).catch(() => {})
   }
 
-  const itemCount = cart.reduce((sum, item) => sum + item.quantity, 0)
-  const slowQuote = useSlowFlag(cart.length > 0 && !quote && !quoteError)
+  const removeSpecial = (id: string) => {
+    setSpecials((current) => current.filter((special) => special.id !== id))
+    fetch(`/api/cart/specials?id=${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {})
+  }
+
+  const itemCount = cart.reduce((sum, item) => sum + item.quantity, 0) + specials.length
+  const slowQuote = useSlowFlag(!bagEmpty && !quote && !quoteError)
 
   async function submitOrder(event: FormEvent) {
     event.preventDefault()
     setMessage("")
     if (!member) return setMessage("Verify your DLC Member ID first.")
-    if (!cart.length) return setMessage("Add at least one product to your bag first.")
+    if (bagEmpty) return setMessage("Add at least one product to your bag first.")
     if (!accepted) return setMessage("Please accept the Terms & Conditions to send your request.")
     if (sending.current) return
     sending.current = true
@@ -143,7 +153,7 @@ function CheckoutForm() {
       const response = await fetch("/api/orders", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ memberId: member.memberId, phone, customerNotes: notes, acceptedTerms: accepted, termsVersion: TERMS_VERSION, items: cart.map((item) => ({ productId: item.id, quantity: item.quantity })) }),
+        body: JSON.stringify({ memberId: member.memberId, phone, customerNotes: notes, acceptedTerms: accepted, termsVersion: TERMS_VERSION, items: cart.map((item) => ({ productId: item.id, quantity: item.quantity })), specials: specials.map((special) => special.request) }),
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || "Could not send your exchange request")
@@ -167,15 +177,15 @@ function CheckoutForm() {
     {/* One figure: every online exchange is settled by card, so §7 rule 2 gives the card rate. */}
     {quote
       ? <div className="sf-totals"><div className="sf-total" style={{ gridColumn: "1 / -1" }}><span>TO SETTLE BY CARD</span><strong>{credits(quote.card.amountDue)}</strong></div></div>
-      : <div className="sf-totals"><div className="sf-total" style={{ gridColumn: "1 / -1" }}><span>TOTAL</span><strong>{quoteError ? "Unavailable" : !cart.length ? credits(0) : <span className="sk sk-inline" aria-label="Calculating credits" />}</strong></div></div>}
+      : <div className="sf-totals"><div className="sf-total" style={{ gridColumn: "1 / -1" }}><span>TOTAL</span><strong>{quoteError ? "Unavailable" : bagEmpty ? credits(0) : <span className="sk sk-inline" aria-label="Calculating credits" />}</strong></div></div>}
     {quoteError && <p className="sf-error">{quoteError}</p>}
     <SlowNotice show={slowQuote} what="the credits for your bag" />
     {quote && quote.card.pointsEarned > 0 && <p className="sf-note sf-note--ok">Earns around <strong>{quote.card.pointsEarned} points</strong> once the exchange is settled.</p>}
 
     <label className="sf-check" style={{ marginTop: 4 }}><input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} /><span><LegalStatement text={EXCHANGE_REQUEST_STATEMENT} /></span></label>
     {message && <p className="sf-error" role="alert">{message}</p>}
-    <button className="sf-cta sf-cta--block" form="checkoutForm" disabled={busy || !cart.length || !member || !quote || !accepted} type="submit">{busy ? "Opening secure settlement…" : <>Settle &amp; request exchange <span>→</span></>}</button>
-    {!member && cart.length > 0 && <p className="sf-fineprint">Verify your Member ID to request the exchange.</p>}
+    <button className="sf-cta sf-cta--block" form="checkoutForm" disabled={busy || bagEmpty || !member || !quote || !accepted} type="submit">{busy ? "Opening secure settlement…" : <>Settle &amp; request exchange <span>→</span></>}</button>
+    {!member && !bagEmpty && <p className="sf-fineprint">Verify your Member ID to request the exchange.</p>}
     <div className="sf-trust">
       <div><b>01</b><span>You settle by card on Paystack&apos;s secure page. Your card details go to Paystack, never to DLC.</span></div>
       <div><b>02</b><span>The team prepares your request once it is settled. Nothing is settled at hand-over. DLC Credits and the cash discount apply in the lounge.</span></div>
@@ -197,10 +207,10 @@ function CheckoutForm() {
         </section>
 
         <div className="sf-body">
-          {message && !cart.length && <p className="sf-error" role="alert">{message}</p>}
+          {message && bagEmpty && <p className="sf-error" role="alert">{message}</p>}
           {!loaded
             ? <><div className="sf-body"><LoadingLine context="bag" /></div><SkeletonPage label="Loading your bag" /></>
-            : !cart.length
+            : bagEmpty
               ? <div className="sf-empty"><strong>Your bag is empty.</strong>Add something from the lounge and it will wait here for you.<div className="sf-actions"><a className="sf-cta" href="/strains.html?category=flower">Browse flower</a><a className="sf-ghost" href="/strains.html?category=more">Browse everything</a></div></div>
               : <div className="sf-checkout">
                   <form id="checkoutForm" onSubmit={submitOrder}>
@@ -227,6 +237,16 @@ function CheckoutForm() {
                             <div className="sf-line-price">{credits(item.price * item.quantity)}{item.quantity > 1 && <small>{credits(item.price)} each</small>}</div>
                           </div>
                         })}
+                        {specials.map((special) => <div className="sf-line" key={special.id}>
+                          <a className="sf-thumb" href={`/online-specials.html#online-special-${special.specialId}`} aria-hidden="true" tabIndex={-1}><span>DLC</span></a>
+                          <div className="sf-line-meta">
+                            <small>ONLINE SPECIAL</small>
+                            <a href={`/online-specials.html#online-special-${special.specialId}`}><h3>{special.name}</h3></a>
+                            <p className="sf-fineprint">{special.items.map((item) => `${item.quantity}× ${item.name}`).join(", ")}</p>
+                            <div className="sf-line-tools"><button type="button" className="sf-remove" onClick={() => removeSpecial(special.id)}>REMOVE</button></div>
+                          </div>
+                          <div className="sf-line-price">{credits(special.value)}</div>
+                        </div>)}
                       </div>
                     </section>
 

@@ -5,6 +5,7 @@ import { getSupabaseAdmin } from "@/lib/supabase-admin"
 import { requireActiveMember } from "@/lib/member-session"
 import { getCatalogCached } from "@/lib/catalog"
 import type { CartLine } from "@/lib/types"
+import { readBagSpecials } from "@/lib/bag-specials"
 
 /**
  * The saved bag.
@@ -52,7 +53,9 @@ export async function GET() {
   if (!gate.ok) return gate.response
   const access = gate
   try {
-    return NextResponse.json(await readCart(access.memberId))
+    // Online specials sit beside the products (app/api/cart/specials).
+    const [cart, specials] = await Promise.all([readCart(access.memberId), readBagSpecials(access.memberId)])
+    return NextResponse.json({ ...cart, specials: specials.specials, removed: cart.removed + specials.removed })
   } catch (error) {
     console.error("Cart load error", error)
     return NextResponse.json({ error: "Could not load your bag" }, { status: 500 })
@@ -106,10 +109,15 @@ export async function DELETE() {
   const gate = await requireActiveMember({ fresh: true })
   if (!gate.ok) return gate.response
   const access = gate
-  const { error } = await getSupabaseAdmin().from("online_cart_items").delete().eq("member_id", access.memberId)
+  const supabase = getSupabaseAdmin()
+  const [items, specials] = await Promise.all([
+    supabase.from("online_cart_items").delete().eq("member_id", access.memberId),
+    supabase.from("online_cart_specials").delete().eq("member_id", access.memberId),
+  ])
+  const error = items.error || specials.error
   if (error) {
     console.error("Cart clear error", error)
     return NextResponse.json({ error: "Could not empty your bag" }, { status: 500 })
   }
-  return NextResponse.json({ lines: [], removed: 0 })
+  return NextResponse.json({ lines: [], specials: [], removed: 0 })
 }

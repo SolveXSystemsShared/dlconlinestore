@@ -12,6 +12,7 @@ import { collectionRecord, getCollectionPoint, getFulfillmentStoreId } from "@/l
 import { CdashError, createOnlineOrder, fetchQuote } from "@/lib/cdash"
 import { resolveOrderLines } from "@/lib/order-lines"
 import { findShortages, shortageMessage } from "@/lib/stock-check"
+import { resolveSpecials, specialRequestSchema, specialStockLines } from "@/lib/online-specials"
 import { PaystackError } from "@/lib/paystack"
 import { SettlementError, settlementReturnUrl, startSettlement } from "@/lib/settlement"
 import { lockedFor, recordFailure } from "@/lib/rate-limit"
@@ -21,9 +22,10 @@ const input = z.object({
   memberId: z.string().min(4).max(40),
   phone: z.string().min(7).max(30),
   customerNotes: z.string().max(1000).optional().default(""),
-  items: z.array(z.object({ productId: z.guid(), quantity: z.number().int().positive().max(100) })).min(1).max(50),
+  items: z.array(z.object({ productId: z.guid(), quantity: z.number().int().positive().max(100) })).max(50).default([]),
+  specials: z.array(specialRequestSchema).max(10).default([]),
   ...acceptanceInput,
-})
+}).refine((bag) => bag.items.length + bag.specials.length > 0, { message: "Add at least one product to your bag first", path: ["items"] })
 
 const PERIOD_MONTHS = { "3m": 3, "6m": 6, "12m": 12 } as const
 const historyQuery = z.object({
@@ -148,9 +150,12 @@ export async function POST(request: NextRequest) {
     // the store. The note leads with that so staff in CDASH never go looking
     // for a delivery address.
     const collection = collectionRecord(collectionPoint)
-    const resolved = await resolveOrderLines(body.items, storeId)
+    const resolved = body.items.length ? await resolveOrderLines(body.items, storeId) : { lines: [] }
     if ("error" in resolved) return NextResponse.json({ error: resolved.error }, { status: resolved.status })
     const { lines } = resolved
+    const specialsResolved = await resolveSpecials(body.specials, storeId)
+    if ("error" in specialsResolved) return NextResponse.json({ error: specialsResolved.error }, { status: specialsResolved.status })
+    const specials = specialsResolved.lines
 
     // No stock is reserved here any more, and that is deliberate. A hold in
     // online_inventory_reservations is invisible to CDASH, so the till sells the
@@ -161,7 +166,7 @@ export async function POST(request: NextRequest) {
     //
     // What we can do is check, by CDASH's own rule, before anything is created
     // or charged — so a sold-out item stops the request here, not after the card.
-    const shortages = await findShortages(lines, storeId)
+    const shortages = await findShortages([...lines, ...specialStockLines(specials)], storeId)
     if (shortages.length) return NextResponse.json({ error: shortageMessage(shortages), shortages }, { status: 409 })
 
     // What it costs is CDASH's answer, not ours. The quote is still a preview —
@@ -172,7 +177,10 @@ export async function POST(request: NextRequest) {
       // DLC Credits are not spendable on an online settlement — CDASH settles
       // these at the card rate with no redemption — so none are quoted.
       dlcCreditsRequested: 0,
-      lines: lines.map((line) => ({ type: line.productType, grade: line.grade, quantity: line.quantity, value: line.lineTotal })),
+      lines: [
+        ...lines.map((line) => ({ type: line.productType, grade: line.grade, quantity: line.quantity, value: line.lineTotal })),
+        ...specials.map((line) => ({ type: "Special", grade: null, quantity: 1, value: line.value, promotional: true })),
+      ],
     })
 
     // Evidence first. If the acceptance cannot be written, nothing is sent to
@@ -185,6 +193,7 @@ export async function POST(request: NextRequest) {
     const exchange = await createOnlineOrder({
       memberId: member.memberId,
       products: lines.map((line) => ({ type: line.productType, name: line.strainName, quantity: line.quantity, grade: line.grade })),
+      specials: specials.map((line) => line.cdash),
       paymentNotes: [collection, body.customerNotes].filter(Boolean).join(" · "),
     })
 
@@ -219,20 +228,35 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Your exchange request reached DLC but its collection details could not be saved. Please contact the team before sending another request." }, { status: 500 })
     }
 
-    const { error: lineError } = await supabase.from("online_order_items").insert(lines.map((line) => ({
-      order_id: order.id,
-      online_product_id: line.productId,
-      product_type: line.productType,
-      strain_name: line.strainName,
-      grade: line.grade,
-      quantity: line.quantity,
-      unit_price: line.unitPrice,
-      line_total: line.lineTotal,
-    })))
+    const { error: lineError } = await supabase.from("online_order_items").insert([
+      ...lines.map((line) => ({
+        order_id: order.id,
+        online_product_id: line.productId,
+        product_type: line.productType,
+        strain_name: line.strainName,
+        grade: line.grade,
+        quantity: line.quantity,
+        unit_price: line.unitPrice,
+        line_total: line.lineTotal,
+      })),
+      // A special is one line naming it, then what to pack for it, so the
+      // collect screen and the store SMS list every item.
+      ...specials.flatMap((line) => [
+        { order_id: order.id, online_product_id: null, product_type: "Online special", strain_name: line.name, grade: null, quantity: 1, unit_price: line.value, line_total: line.value },
+        ...line.components.map((c) => ({ order_id: order.id, online_product_id: null, product_type: c.productType, strain_name: c.strainName, grade: c.grade, quantity: c.quantity, unit_price: 0, line_total: 0 })),
+      ]),
+    ])
     // The manifest is a convenience for the collection screen; CDASH holds the
     // authoritative line items on the exchange. Losing it must not fail an
     // order that CDASH has already accepted.
     if (lineError) console.error("Collection manifest could not be written for order", order.id, lineError)
+
+    // The bag has become this request, so it starts empty again. Best effort:
+    // a bag that could not be emptied is only an inconvenience.
+    await Promise.all([
+      supabase.from("online_cart_items").delete().eq("member_id", member.memberId),
+      supabase.from("online_cart_specials").delete().eq("member_id", member.memberId),
+    ]).then((results) => results.forEach((r) => r.error && console.error("Bag could not be emptied after order", order.id, r.error)))
 
     // Every request is settled by card before the team prepares it. If the
     // checkout cannot be opened now, the request still exists and its page

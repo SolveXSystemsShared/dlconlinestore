@@ -316,13 +316,15 @@
   }
 
   let lines = [];
+  // Online specials in the bag (app/api/cart/specials): each counts as one item.
+  let bagSpecials = [];
   let cartPromise = null;
   const announceCart = () => window.dispatchEvent(new CustomEvent('dlc:cart', { detail: { lines, count: cartCount() } }));
-  const cartCount = () => lines.reduce((sum, line) => sum + Number(line.quantity || 0), 0);
+  const cartCount = () => lines.reduce((sum, line) => sum + Number(line.quantity || 0), 0) + bagSpecials.length;
 
   function cart() {
     if (!cartPromise) {
-      cartPromise = api('/api/cart').then(data => { lines = data.lines || []; announceCart(); return lines; });
+      cartPromise = api('/api/cart').then(data => { lines = data.lines || []; bagSpecials = data.specials || []; announceCart(); return lines; });
       cartPromise.catch(() => { cartPromise = null; });
     }
     return cartPromise;
@@ -344,6 +346,14 @@
   }
 
   const inCart = productId => lines.find(line => line.id === productId)?.quantity || 0;
+
+  /** Puts an online special in the bag with the member's picks: [{ itemId, productId, quantity }]. */
+  async function addSpecialToCart(specialId, picks) {
+    const data = await api('/api/cart/specials', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ specialId, picks }) });
+    bagSpecials = data.specials || [];
+    announceCart();
+    return bagSpecials;
+  }
 
   // The bag pill in the header follows the member's saved bag on every page.
   let lastCount = null;
@@ -383,14 +393,17 @@
   // ── In-store specials ──────────────────────────────────────────────────
   // Run by the till, not the bag (see lib/specials.ts): shown on the shelf so a
   // member knows what to ask for, never added to a bag from here.
+  // The same response carries the online specials, which do go in the bag.
   let specialsPromise = null;
-  function specials() {
+  function specialsData() {
     if (!specialsPromise) {
-      specialsPromise = api('/api/specials').then(data => data.specials || []);
+      specialsPromise = api('/api/specials');
       specialsPromise.catch(() => { specialsPromise = null; });
     }
     return specialsPromise;
   }
+  const specials = () => specialsData().then(data => data.specials || []);
+  const onlineSpecials = () => specialsData().then(data => data.online || []);
 
   /** Where one line of a special sits on the site, read the way a product is. */
   function lineShelf(line) {
@@ -491,7 +504,7 @@
 
   window.DLCStore = {
     TIERS, classify, tierForGrade, infusedTier, imageFor, price, productUrl, collectionUrl, slugify, moreShelves,
-    specials, specialsOn, specialItems, bundleArt, isChoice,
-    catalog, cart, setQuantity, addToCart, inCart, slowConnection, api,
+    specials, onlineSpecials, specialsOn, specialItems, bundleArt, isChoice,
+    catalog, cart, setQuantity, addToCart, addSpecialToCart, inCart, slowConnection, api,
   };
 })();

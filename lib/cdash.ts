@@ -204,6 +204,8 @@ export const ONLINE_STORE_STAFF_NAME = "Online Store"
 export async function createOnlineOrder(input: {
   memberId: string
   products: Array<{ type: string; name: string; quantity: number; grade?: string | null }>
+  /** Online specials: the id and the member's picks only. CDASH prices them from its own online list. */
+  specials?: Array<{ specialId: string; quantity: number; selections: Array<{ itemId: string; allocations: Array<{ strainName: string; grade: string | null; quantity: number }> }> }>
   paymentNotes?: string
 }): Promise<CdashExchange> {
   return call<CdashExchange>("/api/exchanges", {
@@ -222,6 +224,7 @@ export async function createOnlineOrder(input: {
         quantity: product.quantity,
         ...(product.grade ? { grade: product.grade } : {}),
       })),
+      ...(input.specials?.length ? { specials: input.specials } : {}),
       ...(input.paymentNotes ? { paymentNotes: input.paymentNotes } : {}),
     }),
   })
