@@ -12,8 +12,8 @@
  * request. A request carrying an older version is refused with a prompt to
  * review the new terms.
  */
-export const TERMS_VERSION = "2026-10-05"
-export const PRIVACY_VERSION = "2026-10-05"
+export const TERMS_VERSION = "2026-12-21"
+export const PRIVACY_VERSION = "2026-12-21"
 
 export type AcceptanceContext = "registration" | "exchange_request"
 

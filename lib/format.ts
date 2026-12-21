@@ -7,6 +7,15 @@ export function credits(value: number) {
   return `C\u00a0${Number(value || 0).toFixed(2)}`
 }
 
+/**
+ * The rand figure a card is actually charged: 1 credit = R1 (membership rule
+ * "credits"). Used only where the policy requires the rand total before a card
+ * is charged (Terms section 4); everywhere else amounts stay in credits.
+ */
+export function cardRand(value: number) {
+  return `R\u00a0${Number(value || 0).toFixed(2)}`
+}
+
 export function normalizeMemberId(value: string) {
   return value.trim().toUpperCase()
 }
