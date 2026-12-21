@@ -3,7 +3,7 @@
 import { FormEvent, Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { StoreFooter, StoreHeader } from "@/components/store-header"
-import { credits } from "@/lib/format"
+import { cardRand, credits } from "@/lib/format"
 import { imageFor, productUrl, shelfLabel } from "@/lib/storefront"
 import { EXCHANGE_REQUEST_STATEMENT, TERMS_VERSION } from "@/lib/legal"
 import { LegalStatement } from "@/components/legal-statement"
@@ -178,6 +178,8 @@ function CheckoutForm() {
     {quote
       ? <div className="sf-totals"><div className="sf-total" style={{ gridColumn: "1 / -1" }}><span>TO SETTLE BY CARD</span><strong>{credits(quote.card.amountDue)}</strong></div></div>
       : <div className="sf-totals"><div className="sf-total" style={{ gridColumn: "1 / -1" }}><span>TOTAL</span><strong>{quoteError ? "Unavailable" : bagEmpty ? credits(0) : <span className="sk sk-inline" aria-label="Calculating credits" />}</strong></div></div>}
+    {/* Terms section 4: the rand amount the card is charged, shown before settling. */}
+    {quote && <p className="sf-note">Your card is charged <strong>{cardRand(quote.card.amountDue)}</strong>. 1 credit = R1.</p>}
     {quoteError && <p className="sf-error">{quoteError}</p>}
     <SlowNotice show={slowQuote} what="the credits for your bag" />
     {quote && quote.card.pointsEarned > 0 && <p className="sf-note sf-note--ok">Earns around <strong>{quote.card.pointsEarned} points</strong> once the exchange is settled.</p>}
@@ -188,7 +190,7 @@ function CheckoutForm() {
     {!member && !bagEmpty && <p className="sf-fineprint">Verify your Member ID to request the exchange.</p>}
     <div className="sf-trust">
       <div><b>01</b><span>You settle by card on Paystack&apos;s secure page. Your card details go to Paystack, never to DLC.</span></div>
-      <div><b>02</b><span>The team prepares your request once it is settled. Nothing is settled at hand-over. DLC Credits and the cash discount apply in the lounge.</span></div>
+      <div><b>02</b><span>The team prepares your request once it is settled. Nothing is settled at collection. DLC Credits and the cash discount apply in the lounge.</span></div>
     </div>
   </aside>
 

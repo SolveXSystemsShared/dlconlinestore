@@ -23,7 +23,7 @@ from pathlib import Path
 
 PUBLIC = Path(__file__).resolve().parent.parent / "public"
 SITE = "https://dlconlinestore-8qpm.vercel.app"
-UPDATED = "5 October 2026"
+UPDATED = "21 December 2026"
 
 # Versions come from lib/legal.ts, the same values the server records when a
 # member accepts, so the page and the evidence can never disagree.
@@ -36,21 +36,22 @@ VERSIONS = {
 # ── Company details (ECTA s43, POPIA s18) ────────────────────────────────────
 # Fill these in. None = shown on the page as a highlighted placeholder.
 COMPANY = {
-    "registered_name": None,          # e.g. "Down Low Holdings (Pty) Ltd"
-    "legal_status": None,             # e.g. "private company" / "non-profit company" / "voluntary association"
-    "registration_number": None,      # CIPC registration number
+    "registered_name": "Down Low Canna (Pty) Ltd",
+    "legal_status": "private company",
+    "registration_number": "2025/774837/07",  # CIPC
     "trading_name": "Down Low Cannabis (DLC)",
     "physical_address": "Unit B12, Leogem Innovation Worx Business Park, 1 Scale End, Halfway House Estate, Midrand, 1685",
     "area": "Gauteng, South Africa",
     "phone": "+27 64 555 2612",
-    "email": "cam@solvex.web.co.za",
+    "email": "cam@solvex.web.za",
     "office_bearers": "Cameron Roberts (lead director) and Miguel De Gouveia (director)",
     "information_officer": "Cameron Roberts",
-    "information_officer_email": "cam@solvex.web.co.za",
+    "information_officer_email": "cam@solvex.web.za",
+    # Shown only once supplied: until then the sentence is left off the page.
     "regulator_registration": None,   # Information Regulator registration reference
-    "paia_manual_url": None,          # link to the PAIA manual, if published online
+    "paia_manual_url": None,          # link to the PAIA manual; until then it is "on request"
     "data_region": None,              # where Supabase stores member data, e.g. "the EU (Frankfurt)"
-    "retention_years": None,          # how long membership records are kept after membership ends
+    "retention_years": "five years",  # how long membership records are kept after membership ends
 }
 
 
@@ -145,7 +146,7 @@ PRIVACY = [
 <p>This policy explains how {v("registered_name", "registered name")}, trading as Down Low Cannabis (“DLC”, “we”, “us”), handles personal information about its members and website visitors, as a responsible party under the Protection of Personal Information Act 4 of 2013 (“POPIA”).</p>
 <p>DLC is a private members’ club. This policy covers the DLC website, the member area (bag, exchange requests and account) and the membership records we keep at the lounge.</p>
 {contact_card()}
-<p>Our Information Officer is registered with the Information Regulator under reference {v("regulator_registration", "Information Regulator registration reference")}.</p>"""),
+{f'<p>Our Information Officer is registered with the Information Regulator under reference {v("regulator_registration")}.</p>' if COMPANY.get("regulator_registration") else ""}"""),
 
     ("collect", "2. What we collect", """
 <p><strong>When you apply for membership</strong> (online or at the lounge): your full name, email address, mobile number, residential address, date of birth, South African ID number or passport number, your digital signature on the membership application, and whether you want to receive member news.</p>
@@ -173,7 +174,9 @@ PRIVACY = [
 <p>Your information is seen by authorised DLC staff who need it to do their work. We also use trusted service providers (“operators” under POPIA) who process information only on our instructions and under an obligation to keep it secure and confidential:</p>
 <ul>
 <li>our membership and exchange system (CDASH) and its database host;</li>
+<li>SolveX Systems (Pty) Ltd, which builds and maintains this website and CDASH for us;</li>
 <li>our website hosting provider;</li>
+<li>SMSPortal, our SMS provider, which receives your mobile number to send your sign-in PIN and membership messages;</li>
 <li>our card settlement provider (Paystack), which receives your email address, your exchange number and the credits being settled, and collects your card details directly, and DLC never sees your card number;</li>
 <li>any messaging service we use to notify staff of new registrations or requests;</li>
 <li>professional advisers such as auditors and attorneys, under a duty of confidentiality.</li>
@@ -181,23 +184,24 @@ PRIVACY = [
 <p>We disclose information to authorities only where the law requires it. We never rent, trade or otherwise make your personal information available to anyone for their own marketing.</p>"""),
 
     ("transfers", "6. Information stored outside South Africa", f"""
-<p>Some of our service providers store data on servers outside South Africa. Our member database is hosted in {v("data_region", "hosting region of the member database")}. Where information leaves South Africa we use providers bound by laws, binding rules or agreements that give it protection comparable to POPIA (section 72).</p>"""),
+<p>Some of our service providers store data on servers outside South Africa.{f" Our member database is hosted in {v('data_region')}." if COMPANY.get("data_region") else ""} Where information leaves South Africa we use providers bound by laws, binding rules or agreements that give it protection comparable to POPIA (section 72).</p>"""),
 
     ("security", "7. How we protect it", """
 <p>We take appropriate, reasonable technical and organisational measures to keep personal information secure (POPIA section 19), including:</p>
 <ul>
 <li>encrypted (HTTPS) connections for the whole website;</li>
+<li>signing in to the member area needs your Member ID and a one-time PIN sent by SMS to the mobile number on your membership;</li>
 <li>member sessions held in signed, HTTP-only cookies that website scripts cannot read;</li>
 <li>database access keys kept on our servers only, never sent to your browser;</li>
 <li>access to member records limited to authorised staff, with an audit trail of changes.</li>
 </ul>
 <p>If we have reasonable grounds to believe your personal information has been accessed or acquired by an unauthorised person, we will notify the Information Regulator and you as soon as reasonably possible (section 22).</p>
-<p>Please keep your Member ID private. Anyone who has it can enter the member area as you.</p>"""),
+<p>Please keep your Member ID and sign-in PINs private. DLC staff will never ask you for a PIN. If someone else may have your PIN or your phone, tell us at once.</p>"""),
 
     ("retention", "8. How long we keep it", f"""
 <p>We keep personal information only as long as we need it for the purposes above or as the law requires (POPIA section 14):</p>
 <ul>
-<li><strong>Membership records:</strong> for as long as you are a member and {v("retention_years", "number of years")} afterwards.</li>
+<li><strong>Membership records:</strong> for as long as you are a member and {v("retention_years", "number of years")} after your membership ends.</li>
 <li><strong>Exchange and accounting records:</strong> for the periods required by South African tax and company law (generally at least five years).</li>
 <li><strong>Records of your acceptance of our terms:</strong> for as long as the membership or exchange record they relate to is kept.</li>
 <li><strong>Saved bag, saved items and saved addresses:</strong> until you remove them or your membership ends.</li>
@@ -215,7 +219,7 @@ PRIVACY = [
 <li>withdraw consent you have given, such as for member news or optional cookies;</li>
 <li>lodge a complaint with the Information Regulator.</li>
 </ul>
-<p>To make a request, contact our Information Officer at {mail("information_officer_email", "Information Officer email")}. We may need to verify your identity first, and we will respond within a reasonable time. Requests for records may also be made under the Promotion of Access to Information Act 2 of 2000. Our PAIA manual is available {f'<a href="{escape(COMPANY["paia_manual_url"])}">here</a>' if COMPANY.get("paia_manual_url") else v("paia_manual_url", "link to PAIA manual, or 'on request'")}.</p>
+<p>To make a request, contact our Information Officer at {mail("information_officer_email", "Information Officer email")}. We may need to verify your identity first, and we will respond within a reasonable time. Requests for records may also be made under the Promotion of Access to Information Act 2 of 2000. Our PAIA manual is available {f'<a href="{escape(COMPANY["paia_manual_url"])}">here</a>' if COMPANY.get("paia_manual_url") else f'on request from our Information Officer, {v("information_officer")}'}.</p>
 <p><strong>Information Regulator (South Africa)</strong> · <a href="https://inforegulator.org.za" rel="noopener">inforegulator.org.za</a></p>"""),
 
     ("cookies", "10. Cookies", """
@@ -236,7 +240,7 @@ TERMS = [
     ("membership", "2. Membership and eligibility", """
 <ul>
 <li>DLC is a private members’ club. The member area is available only to active DLC members aged <strong>18 or older</strong> whose identity has been verified.</li>
-<li>Each member has one Member ID. It is personal: keep it private and do not let anyone else use it. You are responsible for exchange requests made with your Member ID unless you have told us it has been compromised.</li>
+<li>Each member has one Member ID. It is personal: keep it, and the sign-in PINs we send you by SMS, private and do not let anyone else use them. <strong>You are responsible for exchange requests made with your Member ID unless you have told us it has been compromised.</strong></li>
 <li>The details you give us must be true and kept up to date.</li>
 <li>We may suspend or end a membership where a member breaches these terms or the club rules, gives false information, or where the law requires it. We will tell you why, unless the law prevents us.</li>
 </ul>"""),
@@ -246,7 +250,7 @@ TERMS = [
 
     ("credits", "4. Credits and product information", """
 <ul>
-<li>All amounts on the website are shown in <strong>DLC credits</strong> (for example “C 79.99”).</li>
+<li>All amounts on the website are shown in <strong>DLC credits</strong> (for example “C 79.99”). One credit equals R1, so C 79.99 is settled as R79.99. Before you settle, your bag shows the rand amount your card will be charged.</li>
 <li>Stock and credits are shown live from the lounge, but availability can change during the day. Your bag does not hold stock.</li>
 <li>Where no photograph of an exact product is available we show DLC collection artwork, and say so. Tested potency figures (THC, CBD) are available from the team in store.</li>
 <li>If a product is shown with the wrong credits because of an obvious error, we will tell you before your exchange is settled and you may choose to go ahead at the correct credits or cancel.</li>
@@ -257,18 +261,22 @@ TERMS = [
 <li><strong>Review.</strong> Before you send a request you can see everything in your bag, change quantities, remove products, correct your details and see the credits to settle by card (ECTA section 43(2)). You can leave at any point without sending anything.</li>
 <li><strong>Settlement.</strong> Every online exchange request is settled by card when you send it, on the secure page of our card settlement provider, Paystack. Your card details go to Paystack and are never seen or stored by DLC. Online exchanges are settled at your member card discount; DLC Credits and the cash discount apply in the lounge only. Points are earned on the amount actually settled.</li>
 <li><strong>Request.</strong> Once settled, your request goes to the DLC team to prepare. We may decline a request, for example if stock has run out, your membership is not active, or the law requires it. If we do, we tell you and return the full settlement to your card.</li>
-<li><strong>Hand-over.</strong> We let you know when your request is ready to collect. Nothing is settled at hand-over.</li>
+<li><strong>Collection.</strong> We let you know when your request is ready to collect from the lounge. Nothing is settled at collection.</li>
 </ol>
-<p>You may cancel a request at no cost at any time before the team has prepared it by contacting us, and we will return the full settlement to your card. Returns to a card can take a few working days to show, depending on your bank.</p>"""),
+<p>You may cancel a request at no cost at any time before the team has prepared it by contacting us, and we will return the full settlement to your card.</p>
+<p><strong>When settlements are returned.</strong> Whenever we return a settlement to your card (a cancelled, declined or uncollected request, or a reversed exchange), we start the return within 2 working days and it reaches your card no later than 10 working days after that day.</p>"""),
 
-    ("handover", "6. Hand-over, delivery and collection", """
+    ("handover", "6. Collection", """
 <ul>
-<li>We hand products over only to the verified member who made the request, in person. We may ask to see your ID, and we never hand over to anyone under 18.</li>
-<li>Any delivery arrangement and its credits are confirmed with you before hand-over. Ownership and responsibility pass to you at hand-over.</li>
+<li>Online exchange requests are collected at the lounge. We do not deliver.</li>
+<li>You can collect in person, or send a driver you book yourself (for example through Uber) to collect for you. A driver must give us your Member ID, and we may ask anyone collecting to show ID. We never hand over to anyone who is, or appears to be, under 18.</li>
+<li><strong>If you send a driver, you choose and instruct them, and you are responsible for the products from the moment we hand them to the driver. DLC is not responsible for loss, damage or misuse after that hand-over.</strong></li>
+<li>Please collect within 7 days of the day we tell you your request is ready. If it is not collected in that time, we cancel the request and return the full settlement to your card, as set out in section 5.</li>
+<li>Ownership and responsibility pass to you at collection, whether you collect in person or through a driver.</li>
 </ul>"""),
 
     ("returns", "7. Cooling-off, returns and defective products", """
-<p><strong>Cooling-off.</strong> Where an exchange is concluded through this website, you may be entitled under ECTA section 44 to cancel within seven days of receiving the products, without reason or penalty, subject to the exclusions in section 42, which include goods that by their nature cannot be returned or are likely to deteriorate rapidly. For health and safety reasons, products that have been opened, used or unsealed cannot be taken back unless they are defective.</p>
+<p><strong>Cooling-off.</strong> Where an exchange is concluded through this website, you may be entitled under ECTA section 44 to cancel within seven days of receiving the products, without reason or penalty, subject to the exclusions in section 42, which include goods that by their nature cannot be returned or are likely to deteriorate rapidly. <strong>For health and safety reasons, products that have been opened, used or unsealed cannot be taken back unless they are defective.</strong></p>
 <p><strong>Defective products.</strong> Under the CPA (sections 55 and 56) products must be of good quality, safe and as described. If a product is defective you may return it within six months of hand-over, and we will repair or replace it, or reverse the exchange, as the CPA provides.</p>
 <p>To arrange a return, contact us with your exchange number. Returned products must be handed back in person.</p>"""),
 
@@ -347,8 +355,8 @@ def main():
     pages = [
         ("privacy", "Privacy Policy", "PRIVACY<br>POLICY.", "How Down Low Cannabis collects, uses and protects members’ personal information under POPIA.",
          "How DLC collects, uses and protects personal information, and the rights you have under the Protection of Personal Information Act.", PRIVACY),
-        ("terms", "Terms & Conditions", "TERMS &amp;<br>CONDITIONS.", "Membership, exchange requests, hand-over, returns and website terms for Down Low Cannabis members.",
-         "The terms of DLC membership and the member area: eligibility, exchange requests, hand-over and settlement, returns, and your rights under the CPA and ECTA.", TERMS),
+        ("terms", "Terms & Conditions", "TERMS &amp;<br>CONDITIONS.", "Membership, exchange requests, collection, returns and website terms for Down Low Cannabis members.",
+         "The terms of DLC membership and the member area: eligibility, exchange requests, collection and settlement, returns, and your rights under the CPA and ECTA.", TERMS),
         ("cookies", "Cookie Policy", "COOKIE<br>POLICY.", "The cookies and browser storage the Down Low Cannabis website uses, and how to control them.",
          "Everything the DLC website stores in your browser, why it is needed, how long it stays, and how to change your choices.", COOKIES),
     ]
