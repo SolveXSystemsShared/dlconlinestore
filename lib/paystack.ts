@@ -72,7 +72,7 @@ export async function initializeTransaction(input: {
   callbackUrl: string
   metadata: { exchange_id: string; online_order_id: string; member_id: string; order_number: string }
 }) {
-  return call<{ authorization_url: string; access_code: string; reference: string }>("/transaction/initialize", {
+  const open = (channels: string[]) => call<{ authorization_url: string; access_code: string; reference: string }>("/transaction/initialize", {
     method: "POST",
     body: JSON.stringify({
       email: input.email,
@@ -80,12 +80,31 @@ export async function initializeTransaction(input: {
       currency: "ZAR",
       reference: input.reference,
       callback_url: input.callbackUrl,
-      // Card only: CDASH settles a Paystack payment at the card rate (§7 rule 2).
-      channels: ["card"],
+      channels,
       metadata: input.metadata,
     }),
   })
+  try {
+    return await open(CHECKOUT_CHANNELS)
+  } catch (error) {
+    // A channel the account has not been given yet must never stop a member
+    // settling: open the plain card checkout instead.
+    if (error instanceof PaystackError && error.status === 400) {
+      console.warn("Paystack refused the wallet channels, opening card only", error.message)
+      return open(["card"])
+    }
+    throw error
+  }
 }
+
+/**
+ * Card, plus Apple Pay (a card in the member's wallet, so CDASH still settles it
+ * at the card rate, §7 rule 2). Apple Pay only shows on Paystack's checkout once
+ * it is switched on in the Paystack dashboard, and only on Apple devices.
+ * Paystack offers no Samsung Pay. Bank and EFT channels stay off: they are not
+ * card payments.
+ */
+const CHECKOUT_CHANNELS = ["card", "apple_pay"]
 
 /** The transaction as Paystack has it — never trust a webhook body or a redirect for this. */
 export async function verifyTransaction(reference: string) {

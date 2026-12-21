@@ -13,7 +13,7 @@ import { markSettledForCelebration } from "@/components/settled-celebration"
  * the card settlement — first time, after an abandoned checkout, or after the
  * figure moved and the earlier one was returned.
  */
-export function SettlePanel({ orderId, amountDue, returnedReference }: { orderId: string; amountDue: number | null; returnedReference: string | null }) {
+export function SettlePanel({ orderId, amountDue, returnedReference, cardReceived = false }: { orderId: string; amountDue: number | null; returnedReference: string | null; cardReceived?: boolean }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(Boolean(returnedReference))
@@ -30,7 +30,11 @@ export function SettlePanel({ orderId, amountDue, returnedReference }: { orderId
     })
       .then(async (response) => ({ ok: response.ok, data: await response.json() }))
       .then(({ ok, data }) => {
-        if (!ok) return setMessage(data.error || "We could not confirm your settlement yet. Refresh this page in a minute.")
+        if (!ok) {
+          // The page re-reads, and shows "card received" if Paystack has it.
+          router.refresh()
+          return setMessage(data.error || "We could not confirm your settlement yet. Refresh this page in a minute.")
+        }
         if (data.outcome === "not_paid") return setMessage("Your card settlement was not completed. You can try again below.")
         if (data.outcome === "settled") markSettledForCelebration(orderId)
         // Settled or returned: the page itself now says which. Drop the
@@ -67,6 +71,10 @@ export function SettlePanel({ orderId, amountDue, returnedReference }: { orderId
   }
 
   if (confirming) return <p className="sf-note" role="status">Confirming your settlement…</p>
+
+  if (cardReceived) return <p className="sf-note" role="status">
+    Your card settlement is in. We are confirming it with the DLC team, and this page updates on its own. There is no need to settle again.
+  </p>
 
   return <div>
     {message && <p className="sf-error" role="alert">{message}</p>}

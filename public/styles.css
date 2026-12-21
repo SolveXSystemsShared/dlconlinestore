@@ -3450,7 +3450,7 @@ html.lounge-row-visible{--float-lift:78px}
   .product-dock.three-up .product-card .product-meta{width:100%!important}
 }
 
-/* ── Lounge packages & in-store specials (packages.html, specials.html) ─────
+/* ── Lounge packages & referrals (packages.html, referrals.html) ─────
    The light sky theme of the legal and shop pages: white page, sky hero,
    white cards on a pale blue field. Classes are li-* (lounge info). */
 .lounge-info{--li-sky:var(--dlc-sky,#41a8fc);--li-deep:var(--dlc-sky-deep,#1a6ef0);--li-navy:var(--dlc-navy,#06213d);--li-soft:var(--dlc-sky-soft,#eaf4ff);--li-line:var(--dlc-sky-line,#cfe3fb);color:var(--li-navy);padding:84px 0 0}
