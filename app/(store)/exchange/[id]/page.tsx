@@ -42,6 +42,12 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   if (!order) notFound()
   after(maybeRunSettlementSweep)
 
+  // Paystack has the money but CDASH has not settled yet (the webhook retries
+  // that). Offering "Settle" again here would invite a second charge.
+  const { data: cardIn } = order.status === "pending_payment"
+    ? await supabase.from("online_payment_attempts").select("reference").eq("order_id", order.id).eq("status", "paid").limit(1).maybeSingle()
+    : { data: null }
+
   type Line = { product_type: string; strain_name: string; grade: string | null; quantity: number }
   const lines = (order.online_order_items || []) as Line[]
   const when = (value: string) => new Date(value).toLocaleString("en-ZA", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
@@ -89,7 +95,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
           <section className="sf-panel" aria-labelledby="nextTitle">
             <div className="sf-panel-head"><h2 id="nextTitle">{awaiting ? "Settle by card" : "What happens next"}</h2></div>
             {settled && !collected && <OrderUberCard memberId={access.memberId} point={collectionPoint} packed={ready} />}
-            {awaiting && <div style={{ marginBottom: 20 }}><SettlePanel orderId={order.id} amountDue={total > 0 ? total : null} returnedReference={reference || null} /></div>}
+            {awaiting && <div style={{ marginBottom: 20 }}><SettlePanel orderId={order.id} amountDue={total > 0 ? total : null} returnedReference={reference || null} cardReceived={Boolean(cardIn)} /></div>}
             <div className="sf-steps">
               {[
                 ["Settled by card", "Settled online through Paystack. Nothing is settled at hand-over."],
@@ -101,6 +107,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
             <div style={{ marginTop: 16 }}><CollectionPointCard point={collectionPoint} /></div>
           </section>
           {settled && !collected && <LiveRefresh />}
+          {awaiting && cardIn && <LiveRefresh everyMs={15_000} />}
           {settled && <SettledCelebration orderId={order.id} />}
           <aside className="sf-panel" aria-labelledby="itemsTitle">
             <div className="sf-panel-head"><h2 id="itemsTitle">You requested</h2><span className="sf-badge sf-badge--blue"><i />{exchangeStatus(status)}</span></div>

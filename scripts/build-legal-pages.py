@@ -70,14 +70,14 @@ def mail(key, label):
 NAV = (
     '<a href="index.html?home=1">LOUNGE</a>'
     '<div class="nav-drop"><a class="nav-drop__top" href="strains.html">BROWSE</a><div class="nav-drop__menu"><a href="strains.html">ALL PRODUCTS</a><a data-global-collection="flower" href="strains.html?category=flower">FLOWER</a><a data-global-collection="prerolls" href="strains.html?category=prerolls">PREROLLS</a><a data-global-collection="wellness" href="strains.html?category=wellness&amp;tier=wellness">WELLNESS</a></div></div>'
-    '<div class="nav-drop"><a class="nav-drop__top" href="packages.html">IN STORE</a><div class="nav-drop__menu"><a href="packages.html">PACKAGES</a><a href="specials.html">SPECIALS</a><a href="referrals.html">REFERRALS</a></div></div>'
+    '<div class="nav-drop"><a class="nav-drop__top" href="packages.html">IN STORE</a><div class="nav-drop__menu"><a href="packages.html">PACKAGES</a><a href="referrals.html">REFERRALS</a></div></div>'
 )
 
 
 def page(slug, title, h1, description, intro, sections, extra_head=""):
     version = f" · Version {VERSIONS[slug]}" if slug in VERSIONS else ""
     legal_links = [("privacy.html", "PRIVACY"), ("terms.html", "TERMS"), ("cookies.html", "COOKIES")]
-    lounge_links = '<a href="packages.html">PACKAGES</a><a href="specials.html">SPECIALS</a><a href="referrals.html">REFERRALS</a>'
+    lounge_links = '<a href="packages.html">PACKAGES</a><a href="referrals.html">REFERRALS</a>'
     footer_links = lounge_links + "".join(
         f'<a href="{href}"{" aria-current=\"page\"" if href == f"{slug}.html" else ""}>{label}</a>' for href, label in legal_links
     ) + '<a href="#cookie-settings" data-cookie-settings>COOKIE SETTINGS</a>'

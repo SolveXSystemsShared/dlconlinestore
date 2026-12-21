@@ -45,6 +45,8 @@ const nextConfig = {
       { source: "/order/:id", destination: "/exchange/:id", permanent: true },
       // The old full-menu page is no longer linked; the shelf pages replace it.
       { source: "/menu", destination: "/strains.html", permanent: false },
+      // The in-store specials page is off for now (2026-12-21); old links land on the online ones.
+      { source: "/specials.html", destination: "/online-specials.html", permanent: false },
     ]
   },
   // Slow connections: the lounge video — most of the bytes — is downloaded

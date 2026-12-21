@@ -59,10 +59,10 @@
       links: [['Referral page', '/referrals.html']],
     },
     {
-      id: 'lounge', label: 'Lounge packages and specials',
+      id: 'lounge', label: 'Lounge packages',
       words: 'lounge package packages special specials playstation day access squad squads bundle in-store instore',
-      text: ['The lounge has memberships, day access, squads and PlayStation time. Specials are rung up at the counter, so they cannot be added to your bag online.'],
-      links: [['Lounge packages', '/packages.html'], ['In-store specials', '/specials.html']],
+      text: ['The lounge has memberships, day access, squads and PlayStation time. For bundles you can add to your bag, see the online specials.'],
+      links: [['Lounge packages', '/packages.html'], ['Online specials', '/online-specials.html']],
     },
     {
       id: 'decoder', label: 'What do tiers and formats mean?',
