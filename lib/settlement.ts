@@ -3,7 +3,8 @@ import { getSupabaseAdmin } from "./supabase-admin"
 import { CdashError, cancelExchange, fetchSettleQuote, settleExchange } from "./cdash"
 import { lookupMember } from "./members"
 import { findShortages, shortageMessage } from "./stock-check"
-import { PaystackError, initializeTransaction, refundTransaction, toCents, verifyTransaction } from "./paystack"
+import { SPECIAL_LINE_TYPE } from "./online-specials"
+import { findRefund, initializeTransaction, refundTransaction, toCents, verifyTransaction } from "./paystack"
 
 /**
  * Settling an exchange request online, through Paystack.
@@ -21,8 +22,9 @@ import { PaystackError, initializeTransaction, refundTransaction, toCents, verif
  *   3. refund    If CDASH refuses for a reason that can never come right (stock
  *                gone, order already resolved, the amount moved), the money goes
  *                straight back to the card. A CDASH or Paystack outage is NOT a
- *                refusal: the attempt stays `paid` and the webhook retry, or the
- *                member reloading the page, finishes it.
+ *                refusal: the attempt stays `paid` and the webhook retry, the
+ *                member reloading the page or the sweep finishes it. The attempt
+ *                stays `refunding` until Paystack says the refund went through.
  */
 
 /** CDASH refusals that mean this payment can never settle this exchange. */
@@ -53,8 +55,10 @@ export async function startSettlement(order: OrderForSettlement, input: { email:
   // Stock again, right before the card: a member settling from the request's
   // page may come back hours after sending it. Nothing is charged if it has gone.
   const supabase = getSupabaseAdmin()
-  const { data: items } = await supabase.from("online_order_items").select("product_type, strain_name, grade, quantity").eq("order_id", order.id)
-  if (items?.length) {
+  const { data: lines } = await supabase.from("online_order_items").select("product_type, strain_name, grade, quantity").eq("order_id", order.id)
+  // The line naming an online special is not stock; its contents are listed after it.
+  const items = (lines || []).filter((line) => line.product_type !== SPECIAL_LINE_TYPE)
+  if (items.length) {
     const shortages = await findShortages(
       items.map((item) => ({ productType: item.product_type, strainName: item.strain_name, grade: item.grade, quantity: Number(item.quantity) })),
       order.fulfillment_store_id ?? null,
@@ -121,6 +125,10 @@ export async function completeSettlement(reference: string): Promise<SettlementO
   if (attempt.status === "refunded" || attempt.status === "refunding") return { outcome: "refunded", orderId, reason: "Already returned" }
 
   const transaction = await verifyTransaction(reference)
+  // Taken, then sent back in the Paystack dashboard before CDASH settled it.
+  if (transaction.status === "reversed" && attempt.status === "paid") {
+    return refund(reference, orderId, attempt.exchange_id, "Returned in Paystack.", { cancelOrder: true })
+  }
   if (transaction.status !== "success") {
     // Still in progress, or abandoned/failed. Only a final failure is recorded;
     // "ongoing" and friends may yet succeed and fire the webhook.
@@ -190,17 +198,6 @@ async function refund(reference: string, orderId: string, exchangeId: string, re
     .maybeSingle()
   if (!claimed) return { outcome: "refunded", orderId, reason }
 
-  try {
-    await refundTransaction(reference, `DLC ${orderId}: ${reason}`)
-  } catch (err) {
-    // Hand the claim back so a retry sends it. Money taken with no outcome is
-    // the one state that must never be left quietly.
-    await supabase.from("online_payment_attempts").update({ status: "paid", last_error: `Refund failed: ${err instanceof Error ? err.message : err}` }).eq("reference", reference)
-    console.error("REFUND FAILED: member was charged and the exchange was not settled", reference, err)
-    throw err instanceof PaystackError ? err : new SettlementError("Refund failed", 503)
-  }
-  await supabase.from("online_payment_attempts").update({ status: "refunded", refunded_at: new Date().toISOString() }).eq("reference", reference)
-
   if (options.cancelOrder) {
     // Only an order still waiting is closed: if it was settled by another
     // payment (a second checkout that also went through), it stays settled.
@@ -214,7 +211,65 @@ async function refund(reference: string, orderId: string, exchangeId: string, re
       .maybeSingle()
     if (closed) await cancelExchange(exchangeId).catch((err) => console.error("CDASH exchange left pending after refund", exchangeId, err))
   }
+
+  try {
+    await confirmRefund(reference)
+  } catch (err) {
+    // The attempt stays `refunding`: the sweep looks for the refund, sends it if
+    // there is none, and tells the team if it is still not on its way in an hour.
+    await supabase.from("online_payment_attempts").update({ last_error: `Refund not confirmed: ${err instanceof Error ? err.message : err}` }).eq("reference", reference)
+    console.error("REFUND NOT CONFIRMED: member was charged and the exchange was not settled", reference, err)
+  }
   return { outcome: "refunded", orderId, reason }
+}
+
+/** `paystack_status` while a refund is on its way and nobody has to act. */
+export const REFUND_ON_ITS_WAY = new Set(["refund_pending", "refund_processing"])
+
+/**
+ * Brings a refund up to date with Paystack, sending it if it was never made.
+ * Only a refund Paystack has processed is `refunded`; until then the attempt is
+ * `refunding`, with the refund's own status in `paystack_status`.
+ *
+ * A failed refund is not sent again: it failed for a reason a person has to
+ * see, so the sweep tells the team. If they refund it by hand, the next look
+ * finds that one. Safe to repeat. Throws when Paystack cannot answer.
+ */
+export async function confirmRefund(reference: string): Promise<"refunded" | "waiting" | "failed" | "unknown"> {
+  const supabase = getSupabaseAdmin()
+  const { data: attempt, error } = await supabase.from("online_payment_attempts")
+    .select("reference, order_id, status, paystack_status, created_at")
+    .eq("reference", reference)
+    .maybeSingle()
+  if (error) throw new SettlementError("Payment attempt could not be read", 503)
+  if (!attempt || !["refunding", "refunded"].includes(attempt.status)) return "unknown"
+
+  let status = (await findRefund(reference, attempt.created_at))?.status
+  if (!status) {
+    if (attempt.status === "refunded") return "refunded"
+    // `reversed` with no refund listed: Paystack sent the money back itself.
+    status = (await verifyTransaction(reference)).status === "reversed"
+      ? "processed"
+      : (await refundTransaction(reference, `DLC ${attempt.order_id}: exchange not settled`)).status || "pending"
+  }
+
+  if (status === "processed") {
+    if (attempt.status !== "refunded") {
+      await supabase.from("online_payment_attempts").update({ status: "refunded", paystack_status: "refund_processed", refunded_at: new Date().toISOString() }).eq("reference", reference)
+    }
+    return "refunded"
+  }
+
+  const paystackStatus = `refund_${status}`
+  const waiting = REFUND_ON_ITS_WAY.has(paystackStatus)
+  await supabase.from("online_payment_attempts").update({
+    status: "refunding",
+    paystack_status: paystackStatus,
+    refunded_at: null,
+    // Newly failed: the team hears about this even if it was told of the payment before.
+    ...(!waiting && attempt.paystack_status !== paystackStatus ? { alerted_at: null, last_error: `Paystack refund is ${status}` } : {}),
+  }).eq("reference", reference)
+  return waiting ? "waiting" : "failed"
 }
 
 /**

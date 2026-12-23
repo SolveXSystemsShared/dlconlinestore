@@ -127,23 +127,26 @@ Every checkout is a row in `online_payment_attempts`. The settlement sweep
 
 - a checkout Paystack took but nobody reported (webhook missed, tab closed) is
   found and settled;
-- a `paid` row (CDASH was down) is retried until CDASH settles or refuses;
-- a `refunding` row is confirmed with Paystack and the refund sent again if it
-  did not go through;
+- a `paid` row (CDASH was down) is retried, however old it is, until CDASH
+  settles or refuses;
+- a `refunding` row is a refund Paystack has not processed yet. It becomes
+  `refunded` only when Paystack says so; one that was never made is sent. A
+  refund that fails is not sent again: the team is told, and someone refunds it
+  in the Paystack dashboard, which the sweep then picks up;
 - a request not settled within **2 hours** is closed in CDASH and here, so it
   leaves the team's queue. A payment that lands after that is returned.
 
 It runs off member traffic (at most every 5 minutes per server) and from
-`/api/cron/settlement-sweep`, which Vercel Cron calls daily (`vercel.json`) with
-`CRON_SECRET`. On a Vercel Pro plan, or from any external scheduler sending
-`Authorization: Bearer <CRON_SECRET>`, run it every 10 minutes for quiet hours.
+`/api/cron/settlement-sweep`, which Vercel Cron calls every 10 minutes
+(`vercel.json`; this needs a Vercel Pro plan) with `CRON_SECRET`.
 
 **Nobody needs to watch it.** Only a payment still stuck after an hour of
-retries (Paystack refusing a refund, CDASH down for an hour) is sent to the team
-through `STAFF_NOTIFY_WEBHOOK_URL`, once. To look at one:
+retries, or a refund Paystack could not complete, is sent to the team through
+`STAFF_NOTIFY_WEBHOOK_URL`, with a reminder each day until it is resolved.
+To look at one:
 
 ```sql
-select reference, order_id, status, amount_cents, last_error, updated_at
+select reference, order_id, status, paystack_status, amount_cents, last_error, updated_at
 from online_payment_attempts where status in ('paid', 'refunding') order by updated_at;
 ```
 
