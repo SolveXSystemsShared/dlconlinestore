@@ -18,6 +18,8 @@ import type { StockLine } from "./stock-check"
  */
 
 const ANY_STRAIN = "__ANY__"
+/** The product_type of the line that names a special on a request. It is a heading, not stock: what it holds follows as lines of its own. */
+export const SPECIAL_LINE_TYPE = "Online special"
 /** CDASH refuses more than ten special lines on one order. */
 export const MAX_BAG_SPECIALS = 10
 

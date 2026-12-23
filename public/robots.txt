@@ -3,4 +3,4 @@ Allow: /
 Disallow: /product.html
 Disallow: /strains.html
 
-Sitemap: https://dlconlinestore-8qpm.vercel.app/sitemap.xml
+Sitemap: https://www.downlowcannabis.com/sitemap.xml

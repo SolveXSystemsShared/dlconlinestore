@@ -1,7 +1,7 @@
 import { getSupabaseAdmin } from "./supabase-admin"
 import { CdashError, cancelExchange } from "./cdash"
-import { PaystackError, refundTransaction, verifyTransaction } from "./paystack"
-import { completeSettlement } from "./settlement"
+import { PaystackError } from "./paystack"
+import { REFUND_ON_ITS_WAY, completeSettlement, confirmRefund } from "./settlement"
 import { notifyStaff } from "./notify-staff"
 
 /**
@@ -12,20 +12,21 @@ import { notifyStaff } from "./notify-staff"
  *                         looked up with Paystack. Paid → settled as usual (the
  *                         webhook may never have arrived, or the tab was closed).
  *   2. Stuck settlements  `paid` means the money is in and CDASH has not settled
- *                         yet, almost always an outage. Retried until CDASH
- *                         settles or refuses (then the card is returned).
- *   3. Stuck refunds      `refunding` means a refund was claimed and the process
- *                         stopped before it was confirmed. Paystack marks a
- *                         refunded transaction `reversed`; if it is not, the
- *                         refund is sent again.
+ *                         yet, almost always an outage. Retried, however long
+ *                         it takes, until CDASH settles or refuses (then the
+ *                         card is returned).
+ *   3. Open refunds       `refunding` means a refund is owed and Paystack has
+ *                         not said it went through. Its status is read back
+ *                         until it has; one that was never made is sent.
  *   4. Unsettled requests A request not settled within UNSETTLED_AFTER_MS is
  *                         closed in CDASH and here, so it leaves the team's
  *                         pending queue. A payment that lands after that is
  *                         refused by CDASH and returned to the card.
  *
  * Only what is still stuck after ALERT_AFTER_MS of retries reaches the team,
- * once per attempt, through notifyStaff. That is the case a person has to look
- * at: Paystack refusing a refund, or CDASH down for an hour.
+ * through notifyStaff, and again each day until it is resolved. That is the case
+ * a person has to look at: a refund that failed, or CDASH refusing to answer for
+ * an hour. A refund simply on its way to the card is not one.
  *
  * Safe to run concurrently and as often as you like: every step goes through
  * the same guarded updates as the live path.
@@ -44,6 +45,8 @@ const IN_PROGRESS = new Set(["ongoing", "pending", "processing", "queued"])
 const GIVE_UP_WAITING_MS = 24 * 60 * MINUTE
 /** Retried this long before the team hears about it. */
 const ALERT_AFTER_MS = 60 * MINUTE
+/** And reminded this often while it stays stuck. */
+const REMIND_EVERY_MS = 24 * 60 * MINUTE
 /** Per step, per run, so one run stays well inside a function's time limit. */
 const BATCH = 25
 
@@ -73,27 +76,34 @@ export async function runSettlementSweep(): Promise<SweepReport> {
 /** Steps 1 and 2: completeSettlement already does the right thing for both. */
 async function finishOpenAttempts(report: SweepReport) {
   const supabase = getSupabaseAdmin()
-  const { data, error } = await supabase
+  const open = (status: "initialized" | "paid") => supabase
     .from("online_payment_attempts")
     .select("reference")
-    .in("status", ["initialized", "paid"])
+    .eq("status", status)
     .lt("updated_at", ago(LOOKUP_AFTER_MS))
-    .gt("created_at", ago(GIVE_UP_WAITING_MS * 2))
-    .order("updated_at", { ascending: true })
-    .limit(BATCH)
-  if (error) { report.errors++; return console.error("Sweep: open attempts unreadable", error.message) }
+  // Two batches, so neither crowds out the other. An unpaid checkout is let go
+  // after two days; money that is in never is, whatever its age.
+  const [paid, unpaid] = await Promise.all([
+    open("paid").order("updated_at", { ascending: true }).limit(BATCH),
+    open("initialized").gt("created_at", ago(GIVE_UP_WAITING_MS * 2)).order("updated_at", { ascending: true }).limit(BATCH),
+  ])
+  for (const { error } of [paid, unpaid]) {
+    if (error) { report.errors++; console.error("Sweep: open attempts unreadable", error.message) }
+  }
 
-  for (const { reference } of data || []) {
+  for (const { reference } of [...(paid.data || []), ...(unpaid.data || [])]) {
     report.lookedUp++
     try {
       const outcome = await completeSettlement(reference)
       if (outcome.outcome === "settled") report.settled++
       if (outcome.outcome === "refunded") report.refunded++
       // Touch the row so the oldest unfinished attempt does not hog every batch.
-      if (outcome.outcome === "not_paid") await supabase.from("online_payment_attempts").update({ paystack_status: outcome.paystackStatus }).eq("reference", reference).eq("status", "initialized")
+      if (outcome.outcome === "not_paid") await supabase.from("online_payment_attempts").update({ paystack_status: outcome.paystackStatus }).eq("reference", reference).in("status", ["initialized", "paid"])
     } catch (err) {
       report.errors++
       console.error("Sweep: settlement still pending", reference, describe(err))
+      // Also moves it to the back of the queue, so the ones behind it get a turn.
+      await supabase.from("online_payment_attempts").update({ last_error: describe(err) }).eq("reference", reference).in("status", ["initialized", "paid"])
     }
   }
 }
@@ -103,7 +113,7 @@ async function recoverRefunds(report: SweepReport) {
   const supabase = getSupabaseAdmin()
   const { data, error } = await supabase
     .from("online_payment_attempts")
-    .select("reference, order_id, last_error")
+    .select("reference")
     .eq("status", "refunding")
     .lt("updated_at", ago(LOOKUP_AFTER_MS))
     .order("updated_at", { ascending: true })
@@ -112,15 +122,10 @@ async function recoverRefunds(report: SweepReport) {
 
   for (const attempt of data || []) {
     try {
-      const transaction = await verifyTransaction(attempt.reference)
-      if (transaction.status !== "reversed") {
-        await refundTransaction(attempt.reference, `DLC ${attempt.order_id}: ${attempt.last_error || "Settlement refused"}`)
-      }
-      await supabase.from("online_payment_attempts").update({ status: "refunded", refunded_at: new Date().toISOString() }).eq("reference", attempt.reference).eq("status", "refunding")
-      report.refunded++
+      if (await confirmRefund(attempt.reference) === "refunded") report.refunded++
     } catch (err) {
       report.errors++
-      await supabase.from("online_payment_attempts").update({ last_error: `Refund retry failed: ${describe(err)}` }).eq("reference", attempt.reference)
+      await supabase.from("online_payment_attempts").update({ last_error: `Refund not confirmed: ${describe(err)}` }).eq("reference", attempt.reference)
       console.error("Sweep: refund still not confirmed", attempt.reference, describe(err))
     }
   }
@@ -172,7 +177,8 @@ async function closeUnsettled(report: SweepReport) {
 
 /**
  * A request may be closed only when no payment for it is in or on its way:
- * nothing paid, settled or being returned, no checkout opened in the last half
+ * nothing paid or settled (a refund on its way back cannot pay for it, and may
+ * take days, so it does not hold the request open), no checkout opened in the last half
  * hour, and every older checkout confirmed with Paystack as not paid.
  */
 async function safeToClose(orderId: string) {
@@ -184,7 +190,7 @@ async function safeToClose(orderId: string) {
   if (error) throw new Error(error.message)
 
   for (const attempt of attempts || []) {
-    if (["paid", "settled", "refunding"].includes(attempt.status)) return false
+    if (["paid", "settled"].includes(attempt.status)) return false
     // `failed` is Paystack's "abandoned", and an abandoned checkout page can
     // still be completed, so it is checked like an open one.
     if (attempt.status !== "initialized" && attempt.status !== "failed") continue
@@ -197,20 +203,23 @@ async function safeToClose(orderId: string) {
   return true
 }
 
-/** Money in, no outcome, after an hour of retries: tell the team, once. */
+/** Money in, no outcome, after an hour of retries: tell the team, then remind them daily. */
 async function alertStuck(report: SweepReport) {
   const supabase = getSupabaseAdmin()
   const { data, error } = await supabase
     .from("online_payment_attempts")
-    .select("reference, order_id, exchange_id, member_id, amount_cents, status, last_error, paid_at")
+    .select("reference, order_id, exchange_id, member_id, amount_cents, status, paystack_status, last_error, paid_at, alerted_at")
     .in("status", ["paid", "refunding"])
-    .is("alerted_at", null)
     .lt("paid_at", ago(ALERT_AFTER_MS))
-    .limit(BATCH)
+    .order("paid_at", { ascending: true })
+    .limit(500)
   // Before the migration is applied the column is missing: retries still run.
   if (error) return console.error("Sweep: stuck payments unreadable (is 20261016120000_settlement_sweep applied?)", error.message)
 
-  for (const attempt of data || []) {
+  const due = (data || []).filter((attempt) =>
+    !(attempt.status === "refunding" && REFUND_ON_ITS_WAY.has(attempt.paystack_status))
+    && (!attempt.alerted_at || Date.parse(attempt.alerted_at) < Date.now() - REMIND_EVERY_MS))
+  for (const attempt of due.slice(0, BATCH)) {
     await notifyStaff({
       event: "online_settlement_stuck",
       title: attempt.status === "refunding"
@@ -222,6 +231,7 @@ async function alertStuck(report: SweepReport) {
         memberId: attempt.member_id,
         amount: attempt.amount_cents / 100,
         status: attempt.status,
+        paystackStatus: attempt.paystack_status,
         lastError: attempt.last_error,
         paidAt: attempt.paid_at,
       },

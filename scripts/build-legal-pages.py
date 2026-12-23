@@ -22,7 +22,7 @@ from html import escape
 from pathlib import Path
 
 PUBLIC = Path(__file__).resolve().parent.parent / "public"
-SITE = "https://dlconlinestore-8qpm.vercel.app"
+SITE = "https://www.downlowcannabis.com"
 UPDATED = "21 December 2026"
 
 # Versions come from lib/legal.ts, the same values the server records when a
