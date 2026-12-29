@@ -12,7 +12,7 @@ import { collectionRecord, getCollectionPoint, getFulfillmentStoreId } from "@/l
 import { CdashError, createOnlineOrder, fetchQuote } from "@/lib/cdash"
 import { resolveOrderLines } from "@/lib/order-lines"
 import { findShortages, shortageMessage } from "@/lib/stock-check"
-import { resolveSpecials, specialRequestSchema, specialStockLines } from "@/lib/online-specials"
+import { SPECIAL_LINE_TYPE, resolveSpecials, specialRequestSchema, specialStockLines } from "@/lib/online-specials"
 import { PaystackError } from "@/lib/paystack"
 import { SettlementError, settlementReturnUrl, startSettlement } from "@/lib/settlement"
 import { lockedFor, recordFailure } from "@/lib/rate-limit"
@@ -242,7 +242,7 @@ export async function POST(request: NextRequest) {
       // A special is one line naming it, then what to pack for it, so the
       // collect screen and the store SMS list every item.
       ...specials.flatMap((line) => [
-        { order_id: order.id, online_product_id: null, product_type: "Online special", strain_name: line.name, grade: null, quantity: 1, unit_price: line.value, line_total: line.value },
+        { order_id: order.id, online_product_id: null, product_type: SPECIAL_LINE_TYPE, strain_name: line.name, grade: null, quantity: 1, unit_price: line.value, line_total: line.value },
         ...line.components.map((c) => ({ order_id: order.id, online_product_id: null, product_type: c.productType, strain_name: c.strainName, grade: c.grade, quantity: c.quantity, unit_price: 0, line_total: 0 })),
       ]),
     ])

@@ -111,12 +111,44 @@ export async function verifyTransaction(reference: string) {
   return call<PaystackTransaction>(`/transaction/verify/${encodeURIComponent(reference)}`)
 }
 
-/** Full refund of a transaction back to the card it came from. */
+/**
+ * Full refund of a transaction back to the card it came from. Accepted is not
+ * done: a new refund is `pending` and may still fail days later, so the outcome
+ * is read back with `findRefund`.
+ */
 export async function refundTransaction(reference: string, reason: string) {
   return call<{ status: string }>("/refund", {
     method: "POST",
     body: JSON.stringify({ transaction: reference, merchant_note: reason.slice(0, 200) }),
   })
+}
+
+const REFUNDS_PER_PAGE = 100
+const MAX_REFUND_PAGES = 10
+
+/**
+ * Where a transaction's refund stands with Paystack, or null when none was ever
+ * made: `processed` (the money is back), `pending` / `processing` (on its way),
+ * `failed` or `needs-attention` (a person has to act). With more than one, a
+ * processed refund wins, then the newest: someone may have refunded by hand
+ * after the first one failed.
+ *
+ * Paystack lists refunds by date, not by transaction, so this reads the list
+ * from `since` (when the checkout was opened) and picks out the reference.
+ */
+export async function findRefund(reference: string, since: string): Promise<{ status: string } | null> {
+  const found: Array<{ id: number; status: string }> = []
+  for (let page = 1; ; page++) {
+    // Never answer "none" from a list that was not read to the end: the caller
+    // would send a second refund.
+    if (page > MAX_REFUND_PAGES) throw new PaystackError("Too many refunds to search", 503)
+    const query = new URLSearchParams({ perPage: String(REFUNDS_PER_PAGE), page: String(page), from: new Date(since).toISOString() })
+    const rows = await call<Array<{ id: number; status: string; transaction_reference?: string }>>(`/refund?${query}`) || []
+    found.push(...rows.filter((row) => row.transaction_reference === reference))
+    if (rows.length < REFUNDS_PER_PAGE) break
+  }
+  if (!found.length) return null
+  return found.find((row) => row.status === "processed") ?? found.sort((a, b) => b.id - a.id)[0]
 }
 
 /**
