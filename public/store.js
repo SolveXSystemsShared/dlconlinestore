@@ -101,6 +101,7 @@
     'edibles-fudge-bloom-bakery',
     'edibles-gummies-peach-watermelon-lucky-club',
     'edibles-gummy-bear-indica-dlc',
+    'edibles-gummy-bears',
     'edibles-heart-stopper-gummies',
     'edibles-lifted-love-bites-150mg',
     'edibles-lifted-rainbow-stripz',
@@ -113,9 +114,11 @@
     'edibles-share-square-gummies',
     'edibles-stoned-pineapple-stoned-edibles',
     'edibles-strawberry-donut-jellies',
+    'edibles-strawberry-lemonade-jane-s',
     'edibles-sugar-coated-gummies',
     'edibles-tangerine-gummies-gobbles',
     'edibles-tropical-sour-cubes',
+    'edibles-tropical-sours-jane-s',
     'rolling-papers-black-classic-kingsize-3-cones-raw',
     'rolling-papers-black-raw-classic-1-1-4-size-6-cones-raw',
     'rolling-papers-black-raw-classic-connoisseur-king-size-slim-tips-raw',
@@ -130,6 +133,7 @@
     'vapes-fuji-sugar-awaken-duo-2ml',
     'vapes-sour-slapper-awaken-duo-2ml',
     'vapes-super-lemon-haze-lifted',
+    'vapes-white-widow-nugg-carts',
     'wellness-cbd-colorado-snow-cannabinoid-nutrition',
     'wellness-cbd-ecs-7-5-cannabinoid-nutrition',
     'wellness-cbd-ecs-900-cannabinoid-nutrition',
@@ -137,14 +141,24 @@
     'wellness-cbd-pain-relax-cannabinoid-nutrition',
   ]);
 
+  // Products that share another product's photo: the same gummies, listed by strain type.
+  const SHARED_ART = {
+    'edibles-gummy-bears-hybrid': 'edibles-gummy-bears',
+    'edibles-gummy-bears-sativa': 'edibles-gummy-bears',
+  };
+  const packShot = slug => (PRODUCT_ART.has(slug) ? slug : SHARED_ART[slug]);
+
   // Bumped when artwork was swapped while browsers still kept images for a
   // week, so those stored copies are skipped. Keep in step with ART_VERSION in
   // lib/storefront.ts and script.js.
-  const ART_VERSION = '2026-10-05';
+  const ART_VERSION = '2026-12-30';
 
   function artFor(product) {
-    if (PRODUCT_ART.has(product.slug)) return `assets/webp/products/${product.slug}.webp`;
+    const shot = packShot(product.slug);
+    if (shot) return `assets/webp/products/${shot}.webp`;
     if (/moonstick|dabstick/.test(fold(product.productType))) return 'assets/webp/moonsticks/indoor.webp';
+    // The DLC tube, for shooters graded by tier; other brands' packs look different.
+    if (/^shooters?$/.test(fold(product.productType)) && tierForGrade(product.grade)) return 'assets/webp/shooters/dlc-shooter.webp';
     const { category, tier } = classify(product);
     const key = slugify(product.name);
     if (category === 'flower') return `assets/webp/flower/${tier}.webp`;
@@ -468,7 +482,7 @@
     const brand = fold(line.grade).split(/\s+/)[0];
     const branded = brand ? onShelf.filter(p => fold(p.grade).split(/\s+/)[0] === brand) : [];
     const pick = [named, graded, branded, line.name || line.grade ? [] : onShelf]
-      .map(set => set.find(p => p.imageUrl || PRODUCT_ART.has(p.slug)) || set.find(p => imageFor(p)))
+      .map(set => set.find(p => p.imageUrl || packShot(p.slug)) || set.find(p => imageFor(p)))
       .find(Boolean);
     return pick ? imageFor(pick) : imageFor({ productType: line.productType, grade: line.grade, name: line.name || '', slug: '' });
   }

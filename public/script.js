@@ -41,11 +41,11 @@
   }
 
   const flowerTierVisuals = {
-    outdoor: { src: 'assets/webp/flower/outdoor.webp', small: 'assets/webp/flower/small/outdoor.webp', alt: 'Cannabis flower bud for Outdoor' },
-    greenhouse: { src: 'assets/webp/flower/greenhouse.webp', small: 'assets/webp/flower/small/greenhouse.webp', alt: 'Cannabis flower bud for Greenhouse' },
-    'executive-greenhouse': { src: 'assets/webp/flower/executive-greenhouse.webp', small: 'assets/webp/flower/small/executive-greenhouse.webp', alt: 'Cannabis flower bud for Executive Greenhouse' },
-    indoor: { src: 'assets/webp/flower/indoor.webp', small: 'assets/webp/flower/small/indoor.webp', alt: 'Cannabis flower bud for Indoor' },
-    hydro: { src: 'assets/webp/flower/hydro.webp', small: 'assets/webp/flower/small/hydro.webp', alt: 'Cannabis flower bud for Hydro' }
+    outdoor: { src: 'assets/webp/flower/outdoor.webp?v=2026-12-30', small: 'assets/webp/flower/small/outdoor.webp?v=2026-12-30', alt: 'Cannabis flower bud for Outdoor' },
+    greenhouse: { src: 'assets/webp/flower/greenhouse.webp?v=2026-12-30', small: 'assets/webp/flower/small/greenhouse.webp?v=2026-12-30', alt: 'Cannabis flower bud for Greenhouse' },
+    'executive-greenhouse': { src: 'assets/webp/flower/executive-greenhouse.webp?v=2026-12-30', small: 'assets/webp/flower/small/executive-greenhouse.webp?v=2026-12-30', alt: 'Cannabis flower bud for Executive Greenhouse' },
+    indoor: { src: 'assets/webp/flower/indoor.webp?v=2026-12-30', small: 'assets/webp/flower/small/indoor.webp?v=2026-12-30', alt: 'Cannabis flower bud for Indoor' },
+    hydro: { src: 'assets/webp/flower/hydro.webp?v=2026-12-30', small: 'assets/webp/flower/small/hydro.webp?v=2026-12-30', alt: 'Cannabis flower bud for Hydro' }
   };
 
   const prerollTierVisuals = {
@@ -53,7 +53,7 @@
     greenhouse: { src: 'assets/webp/preroll-tiers/greenhouse.webp', alt: 'DLC Greenhouse preroll' },
     'executive-greenhouse': { src: 'assets/webp/preroll-tiers/executive-greenhouse.webp', alt: 'DLC Executive Greenhouse preroll' },
     indoor: { src: 'assets/webp/preroll-tiers/indoor.webp', alt: 'DLC Indoor preroll' },
-    hydro: { src: 'assets/webp/preroll-tiers/hydro.webp?v=2026-10-05', alt: 'DLC Hydro preroll' }
+    hydro: { src: 'assets/webp/preroll-tiers/hydro.webp?v=2026-12-30', alt: 'DLC Hydro preroll' }
   };
 
   function saveLoungeState(category){
@@ -421,7 +421,11 @@
     const scrubEnd = getScrubEnd();
     targetTime = videoP * scrubEnd;
 
-    const heroFade = 1 - smoothstep(reducedMotion ? 0.04 : 0.08, reducedMotion ? 0.18 : Math.min(0.30, phases.uiStart - 0.12), p);
+    // Always gone before the table comes in. Both ends scale with uiStart, which
+    // moves earlier with every extra category: fixed ends crossed over with many
+    // categories in stock, and the welcome text then stayed on top of the cards.
+    const heroGone = Math.min(reducedMotion ? 0.18 : 0.30, phases.uiStart * 0.75);
+    const heroFade = 1 - smoothstep(Math.min(reducedMotion ? 0.04 : 0.08, heroGone * 0.27), heroGone, p);
     heroCopy.style.opacity = heroFade.toFixed(3);
     heroCopy.style.transform = `translateY(${(-44 - smoothstep(0.06,Math.max(.3, phases.uiStart - .08),p)*9)}%)`;
 
@@ -436,7 +440,10 @@
     if (visitor && smoke >= 0.98 && !askedMember) { askedMember = true; window.DLCGate.askMember(); }
     if (smoke < 0.6) askedMember = false;
 
-    const uiIn = visitor ? 0 : smoothstep(reducedMotion ? 0.30 : phases.uiStart, reducedMotion ? 0.43 : phases.flower + 0.035, p);
+    // Fully in before the spot a tap on FLOWER lands on (progressForCategory),
+    // however many categories share the scroll, so its cards show and open.
+    const uiFull = phases.flower + Math.min(0.035, phases.slice * 0.25);
+    const uiIn = visitor ? 0 : smoothstep(reducedMotion ? Math.min(0.30, phases.uiStart) : phases.uiStart, reducedMotion ? Math.min(0.43, uiFull) : uiFull, p);
     const uiOut = 1 - smoothstep(phases.release, 1, p);
     const uiOpacity = uiIn * uiOut;
     tableUi.style.opacity = uiOpacity.toFixed(3);
@@ -486,11 +493,11 @@
   // Keyed by the card label slug; names match the CDASH wellness products.
   // ?v= is ART_VERSION from store.js — it skips copies browsers kept from before the artwork swap.
   const wellnessVisuals = {
-    'ecs-3.5': 'assets/webp/wellness/ec-3-5.webp?v=2026-10-05',
-    'ecs-7.5': 'assets/webp/products/wellness-cbd-ecs-7-5-cannabinoid-nutrition.webp?v=2026-10-05',
-    'ecs-30': 'assets/webp/wellness/ec-30.webp?v=2026-10-05',
-    'pain-relax': 'assets/webp/products/wellness-cbd-pain-relax-cannabinoid-nutrition.webp?v=2026-10-05',
-    'happy-pet': 'assets/webp/products/wellness-cbd-happy-pet-cannabinoid-nutrition.webp?v=2026-10-05'
+    'ecs-3.5': 'assets/webp/wellness/ec-3-5.webp?v=2026-12-30',
+    'ecs-7.5': 'assets/webp/products/wellness-cbd-ecs-7-5-cannabinoid-nutrition.webp?v=2026-12-30',
+    'ecs-30': 'assets/webp/wellness/ec-30.webp?v=2026-12-30',
+    'pain-relax': 'assets/webp/products/wellness-cbd-pain-relax-cannabinoid-nutrition.webp?v=2026-12-30',
+    'happy-pet': 'assets/webp/products/wellness-cbd-happy-pet-cannabinoid-nutrition.webp?v=2026-12-30'
   };
 
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

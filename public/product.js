@@ -108,7 +108,7 @@
     const displayPrice = S.price(product.price);
 
     document.title = `${product.name} | DLC`;
-    setText('productTitle', product.name);
+    setText('productTitle', product.name.replace(/\//g, '/\u200b')) /* lets a name like Peach/Watermelon wrap */;
     setText('tierPill', category === 'more' ? (product.grade || product.productType).toUpperCase() : shelf === 'PRODUCTS' ? 'WELLNESS' : shelf);
     setText('productFormat', product.productType);
     setText('productSize', product.grade || product.brand || 'DLC');
