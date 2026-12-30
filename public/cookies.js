@@ -68,7 +68,7 @@
   .dlc-consent__cat input{width:20px;height:20px;accent-color:#1a6ef0}
   .dlc-consent__cat em{font-style:normal;font-size:8px;font-weight:950;letter-spacing:1px;color:#4f8a45}
   .dlc-consent[hidden]{display:none}
-  @media(max-width:520px){.dlc-consent{padding:18px 16px}.dlc-consent__actions{display:grid;grid-template-columns:1fr}}
+  @media(max-width:520px){.dlc-consent{padding:14px;gap:10px;max-height:calc(100dvh - 24px);overflow-y:auto}.dlc-consent h2{font-size:17px}.dlc-consent__eyebrow{margin-bottom:5px}.dlc-consent p{font-size:12px;line-height:1.45}.dlc-consent__actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.dlc-consent__actions button{padding:0 8px;letter-spacing:.8px}.dlc-consent__actions button:nth-child(3):last-child{grid-column:1/-1;min-height:36px;border-color:transparent}}
   @media(prefers-reduced-motion:reduce){.dlc-consent{transition:none}}`;
 
   let panel = null;

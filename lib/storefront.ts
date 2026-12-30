@@ -92,6 +92,7 @@ const PRODUCT_ART = new Set([
   "edibles-fudge-bloom-bakery",
   "edibles-gummies-peach-watermelon-lucky-club",
   "edibles-gummy-bear-indica-dlc",
+  "edibles-gummy-bears",
   "edibles-heart-stopper-gummies",
   "edibles-lifted-love-bites-150mg",
   "edibles-lifted-rainbow-stripz",
@@ -104,9 +105,11 @@ const PRODUCT_ART = new Set([
   "edibles-share-square-gummies",
   "edibles-stoned-pineapple-stoned-edibles",
   "edibles-strawberry-donut-jellies",
+  "edibles-strawberry-lemonade-jane-s",
   "edibles-sugar-coated-gummies",
   "edibles-tangerine-gummies-gobbles",
   "edibles-tropical-sour-cubes",
+  "edibles-tropical-sours-jane-s",
   "rolling-papers-black-classic-kingsize-3-cones-raw",
   "rolling-papers-black-raw-classic-1-1-4-size-6-cones-raw",
   "rolling-papers-black-raw-classic-connoisseur-king-size-slim-tips-raw",
@@ -121,6 +124,7 @@ const PRODUCT_ART = new Set([
   "vapes-fuji-sugar-awaken-duo-2ml",
   "vapes-sour-slapper-awaken-duo-2ml",
   "vapes-super-lemon-haze-lifted",
+  "vapes-white-widow-nugg-carts",
   "wellness-cbd-colorado-snow-cannabinoid-nutrition",
   "wellness-cbd-ecs-7-5-cannabinoid-nutrition",
   "wellness-cbd-ecs-900-cannabinoid-nutrition",
@@ -128,14 +132,23 @@ const PRODUCT_ART = new Set([
   "wellness-cbd-pain-relax-cannabinoid-nutrition",
 ])
 
+// Products that share another product's photo: the same gummies, listed by strain type.
+const SHARED_ART: Record<string, string> = {
+  "edibles-gummy-bears-hybrid": "edibles-gummy-bears",
+  "edibles-gummy-bears-sativa": "edibles-gummy-bears",
+}
+
 // Bumped when artwork was swapped while browsers still kept images for a
 // week, so those stored copies are skipped. Keep in step with ART_VERSION in
 // public/store.js and public/script.js.
-const ART_VERSION = "2026-10-05"
+const ART_VERSION = "2026-12-30"
 
 function artFor(product: Placeable & Pick<CatalogProduct, "name">): string | null {
-  if (product.slug && PRODUCT_ART.has(product.slug)) return `/assets/webp/products/${product.slug}.webp`
+  const shot = product.slug && (PRODUCT_ART.has(product.slug) ? product.slug : SHARED_ART[product.slug])
+  if (shot) return `/assets/webp/products/${shot}.webp`
   if (/moonstick|dabstick/.test(fold(product.productType))) return "/assets/webp/moonsticks/indoor.webp"
+  // The DLC tube, for shooters graded by tier; other brands' packs look different.
+  if (/^shooters?$/.test(fold(product.productType)) && tierForGrade(product.grade)) return "/assets/webp/shooters/dlc-shooter.webp"
   const { category, tier } = classify(product)
   const key = slugify(product.name)
   if (category === "flower") return `/assets/webp/flower/${tier}.webp`
